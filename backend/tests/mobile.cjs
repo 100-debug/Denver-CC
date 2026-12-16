@@ -14,6 +14,7 @@ const data = {'club_rides.json':[base, {...base,id:'other',title:'Trail spin',re
   'status.json':{generated_at:new Date().toISOString(), sources:[{provider:'test',club:'Trail',state:'failed',retained:1}]}};
 
 async function check(browser, width) {
+  const fixtures = structuredClone(data);
   const page = await browser.newPage({viewport:{width,height:width === 320 ? 568 : 844}, hasTouch:true,
     timezoneId:'Asia/Tokyo',serviceWorkers:'block'});
   page.setDefaultTimeout(6000);
@@ -23,7 +24,7 @@ async function check(browser, width) {
     const file = new URL(route.request().url()).pathname.split('/').at(-1);
     if (file === 'index.html') return route.fulfill({contentType:'text/html',body:read('index.html')});
     if (file === 'planner.css') return route.fulfill({contentType:'text/css',body:read('assets/planner.css')});
-    if (file.endsWith('.json')) return route.fulfill({json:data[file] || {}});
+    if (file.endsWith('.json')) return route.fulfill({json:fixtures[file] || {}});
     return route.abort();
   });
   try {
@@ -75,6 +76,28 @@ async function check(browser, width) {
     await loc('#menu-toggle-btn').click();
     await loc('#metric-btn').click();
     assert.equal(await loc('#metric-btn').getAttribute('aria-checked'),'true');
+    // A saved ride moves to another day. Its existing sheet and share link
+    // must follow the same ID, then close on a successful empty response.
+    await loc('#menu-toggle-btn').click();
+    await loc('#saved-open').click();
+    await loc('.saved-item button').first().click();
+    const later = new Intl.DateTimeFormat('sv-SE', {timeZone:'America/Denver'}).format(Date.now() + 2*86400000);
+    fixtures['club_rides.json'] = [{...base,date:later+' 11:45', start_name:'Park', starting_location:[39.72,-104.99]}];
+    fixtures['status.json'].sources = [];
+    await loc('#feed-health').click();
+    await loc('#refresh-now').click();
+    await page.waitForSelector('#sheet-notice:not(:empty)');
+    assert.match(await loc('#sheet-notice').textContent(), /Moved from.*Meetup changed/);
+    assert.match(await loc('#sheet-meta').textContent(), /11:45 AM/);
+    assert.equal(await loc('.day-column.selected').getAttribute('data-date'),later);
+    assert.match(page.url(), /#ride=example$/);
+    fixtures['club_rides.json'] = [];
+    await loc('#feed-health').click();
+    await loc('#refresh-now').click();
+    await loc('#list-panel.open').waitFor();
+    assert.equal(await loc('.list-row').count(),0);
+    assert.match(await loc('.list-empty').textContent(), /No rides listed/);
+    assert.equal(await loc('#ride-sheet.open').count(),0);
     assert.deepEqual(errors, []);
     console.log(width + ' px mobile planner passed');
   } catch (e) {

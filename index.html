@@ -834,7 +834,7 @@
       <label>Start <select name="time"><option value="">Any time</option><option value="early">Before 9 am</option><option value="mid">9 am – noon</option><option value="late">Noon onward</option></select></label>
       <label>Distance <select name="distance"><option value="">Any distance</option><option value="short">Under 20 mi</option><option value="medium">20 to &lt;50 mi</option><option value="long">50+ mi</option></select></label>
       <label>Ride type <select name="type"><option value="">Any type</option><option value="road">Road</option><option value="gravel">Gravel</option><option value="mtb">Mountain bike</option></select></label>
-      <label>Surface <select name="surface"><option value="">Any surface</option><option value="paved">100% paved</option><option value="mixed">Some unpaved</option><option value="dirt">50%+ unpaved</option></select></label>
+      <label>Surface <select name="surface"><option value="">Any surface</option><option value="paved">Paved (0% reported)</option><option value="mixed">Some unpaved</option><option value="dirt">50%+ unpaved</option></select></label>
       <label>Route <select name="route"><option value="">Any listing</option><option value="posted">Route posted</option><option value="pin">Meetup pin only</option></select></label>
       <label>Pace <select name="pace"><option value="">Any pace</option><option value="social">Under 14 mph</option><option value="steady">14 to &lt;18 mph</option><option value="fast">18+ mph</option></select></label>
       <label>Climbing <select name="climb"><option value="">Any elevation</option><option value="flat">Under 1,000 ft</option><option value="hilly">1,000 to &lt;3,000 ft</option><option value="steep">3,000+ ft</option></select></label>
@@ -2315,7 +2315,9 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     return rows.filter(r => {
       if (!r || r.cancelled === true || r.canceled === true ||
           /^cancell?ed$/i.test(r.status) || /\bcancell?ed\b/i.test(r.title)) return false;
-      if (r.unverified) {
+      // Also age out previously healthy schedules when an entire publication
+      // stops updating. Legacy snapshots have neither field.
+      if (r.unverified != null || r.verified_at != null) {
         const age = now - offsetInstant(r.verified_at);
         if (!(age >= 0 && age < 86400000)) return false;
       }
@@ -2549,7 +2551,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     if (ride.unverified) addBadge('Unverified · checked ' + checkedTime(ride.verified_at), 'unverified');
     if (ride.women_only) addBadge("Women only", "women");
     if (ride.ride_type) addBadge(TYPE_LABELS[ride.ride_type]);
-    if (ride.unpaved_pct === 0) addBadge('Paved');
+    if (ride.unpaved_pct === 0) addBadge('0% unpaved reported');
     else if (ride.unpaved_pct > 0) addBadge(`${ride.unpaved_pct}% unpaved`);
     if (ride.pace_mph) addBadge('Pace ' + (metricUnits ? (ride.pace_mph * 1.609344).toFixed(0) + ' km/h' : ride.pace_mph + ' mph'));
     if (REGION_VIEWS[ride.region]) addBadge(REGION_VIEWS[ride.region].label, 'muted');

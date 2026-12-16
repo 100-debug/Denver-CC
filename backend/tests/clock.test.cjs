@@ -107,3 +107,11 @@ test('all-day race spans finish on the exclusive next date across DST', () => {
   assert.equal(google.get('dates'), '20261031/20261102');
   assert.equal(google.has('ctz'), false);
 });
+
+test('a whole publication that stops refreshing cannot advertise healthy rides after 24h', () => {
+  const checked = {...ride, date:'2026-11-02 09:00', unverified:false, verified_at:'2026-10-31T06:00:00-06:00'};
+  const expiry = Date.parse('2026-11-01T05:00:00-07:00');
+  assert.deepEqual(eligibleRides([checked], expiry - 1), [checked]);
+  assert.deepEqual(eligibleRides([checked], expiry), []);
+  assert.deepEqual(eligibleRides([{...checked, verified_at:undefined}], expiry - 1), []);
+});

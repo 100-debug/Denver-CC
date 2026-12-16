@@ -38,7 +38,8 @@ Healthy clubs update independently. A successful empty result clears that club.
 On timeout, malformed data or an unavailable source, a previously checked upcoming
 ride can remain **Unverified** for strictly less than 24 elapsed hours after the
 original check. Expiration applies across daylight saving changes. The builder and
-the phone both enforce it. Check directly with the organizer. Unverified listings
+the phone both enforce it. If the entire schedule stops refreshing, the phone also
+expires dated listings at 24 hours. Check directly with the organizer. Unverified listings
 retain meetup pins but lose their route geometry and detailed forecasts. The GPX
 page requires a future, explicitly verified ride checked within 24 hours. Legacy
 snapshots without verification timestamps cannot seed fallback or GPX downloads.

@@ -22,6 +22,22 @@ test('queries handle boundary values and incomplete listings', () => {
   assert.equal(rideMatches({...ride, dist_mi:null}, {distance:'short', unknown:false}), false);
 });
 
+test('surface, pin-only and search filters are independent of ride type', () => {
+  const source = scripts.find(s => s.includes('function rideMatches'));
+  const logic = source.slice(source.indexOf('function validRideList'), source.indexOf('function readFilters'));
+  const matches = vm.runInNewContext(logic + '\nrideMatches');
+  const ride = {date:'2026-11-01 09:00',ride_type:'road',unpaved_pct:51,club_name:'Two Wheels',
+    title:'Sunday Spin',start_address:'Golden, CO',route:[[39.7,-105],[39.74,-105]]};
+  assert.ok(matches(ride,{surface:'mixed',route:'posted',type:'road',query:'golden'}));
+  assert.ok(matches(ride,{surface:'dirt',query:'WHEELS'}));
+  assert.equal(matches(ride,{surface:'paved'}),false);
+  assert.equal(matches(ride,{query:'lake'}),false);
+  assert.equal(matches({...ride,unpaved_pct:null},{surface:'dirt',unknown:false}),false);
+  assert.ok(matches({...ride,unpaved_pct:null},{surface:'dirt',unknown:true}));
+  assert.ok(matches({...ride,unverified:true},{route:'pin'}));
+  assert.equal(matches({...ride,unverified:true},{route:'posted'}),false);
+});
+
 class Element {
   constructor() {
     this.children = [];

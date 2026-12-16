@@ -71,6 +71,10 @@ async function check(browser, width) {
     assert.match(await loc('.list-empty').textContent(), /No rides confirmed/);
     await loc('#feed-health').click();
     assert.match(await loc('#feed-issues').textContent(), /Offline/);
+    await loc('#health-close').click();
+    await loc('#menu-toggle-btn').click();
+    await loc('#metric-btn').click();
+    assert.equal(await loc('#metric-btn').getAttribute('aria-checked'),'true');
     assert.deepEqual(errors, []);
     console.log(width + ' px mobile planner passed');
   } catch (e) {
@@ -78,8 +82,61 @@ async function check(browser, width) {
     throw e;
   } finally { await page.close(); }
 }
+// Load the pinned MapLibre build with a synthetic map. Hold every raster
+// request until markers and filters have been exercised, then fail all tiles.
+async function checkMap(browser) {
+  const page = await browser.newPage({viewport:{width:1080,height:800},serviceWorkers:'block'});
+  page.setDefaultTimeout(12000);
+  const errors = [];
+  let release;
+  const failure = new Promise(resolve => { release = resolve; });
+  let tileCount = 0;
+  const style = {version:8, sources:{test:{type:'raster', tileSize:256,
+    tiles:['https://tiles.invalid/{z}/{x}/{y}.png']}},
+    layers:[{id:'base',type:'raster',source:'test'}]};
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    const file = url.pathname.split('/').at(-1);
+    if (file === 'index.html') return route.fulfill({contentType:'text/html',body:read('index.html')});
+    if (file === 'planner.css') return route.fulfill({contentType:'text/css',body:read('assets/planner.css')});
+    if (file === 'maplibre-gl.css' || file === 'maplibre-gl.js') {
+      return route.fulfill({path:path.resolve('node_modules/maplibre-gl/dist',file)});
+    }
+    if (file === 'liberty') return route.fulfill({json:style});
+    if (url.hostname === 'tiles.invalid') {
+      tileCount++;
+      await failure;
+      return route.fulfill({status:503,body:'Unavailable'});
+    }
+    if (file.endsWith('.json')) return route.fulfill({json:data[file] || {}});
+    return route.abort();
+  });
+  try {
+    await page.goto('https://fixture.invalid/index.html');
+    const pins = page.locator('.maplibregl-marker');
+    await pins.first().waitFor();
+    assert.equal(await pins.count(),2);
+    await page.locator('.area-chip').filter({hasText:'Denver'}).click();
+    assert.equal(await pins.count(),1);
+    await pins.first().click();
+    assert.equal(await page.locator('#sheet-title').textContent(), 'Coffee spin');
+    await page.locator('#sheet-close').click();
+    release();
+    await page.waitForSelector('body.list-only #list-panel.open');
+    assert.ok(tileCount >= 3);
+    assert.equal(await page.locator('.list-row').count(),1);
+    assert.match(await page.locator('#list-body').textContent(), /Coffee spin/);
+    assert.deepEqual(errors, []);
+    console.log('MapLibre start pins, area selection and broken tile provider passed');
+  } catch (e) {
+    console.error('Tile requests', tileCount, errors, (await page.locator('body').innerText()).slice(0,500));
+    throw e;
+  } finally { release(); await page.close(); }
+}
+
 (async () => {
   const browser = await chromium.launch({channel:'chrome',headless:true});
-  try { for (const width of [320,390]) await check(browser,width); }
+  try { for (const width of [320,390]) await check(browser,width); await checkMap(browser); }
   finally { await browser.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

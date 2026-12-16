@@ -162,6 +162,7 @@ python3 -m http.server 8000            # then open http://localhost:8000
 
 The pull request workflow also runs `node backend/tests/mobile.cjs` against
 synthetic rides at 320 and 390 CSS pixels in Chrome with `playwright-core@1.56.1`.
+A desktop fixture loads `maplibre-gl@5.24.0` with a local style and fails the tiles.
 No production endpoints are used in those tests. Live provider access, native
 calendar imports and real map tile performance should be verified separately.
 

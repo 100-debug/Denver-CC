@@ -48,7 +48,7 @@ body { background:var(--paper); }
   color:var(--label-2); font-size:12px; scrollbar-width:none; max-width:485px;
 }
 #applied::-webkit-scrollbar { display:none; }
-#applied:only-child { text-align:center; }
+#applied:not(:has(button)) { justify-content:center; }
 #applied button { color:var(--label); background:var(--paper); font-size:13px; }
 #filters-open::before, #saved-open::before {
   display:inline-block; width:16px; height:16px; margin:0 7px -3px 0; content:''; background:currentColor;
@@ -61,6 +61,7 @@ body { background:var(--paper); }
 #weather-widget, #event-banner { top:calc(var(--top) + 10px) !important; }
 #weather-widget strong { display:block; font-size:12px; }
 #refresh-toast { z-index:3000; }
+#menu-panel { z-index:1800; }
 #list-panel, body.list-only #list-panel {
   top:calc(var(--top) + 10px); bottom:calc(76px + var(--safe-bottom)); max-height:none;
   background:var(--paper); width:388px; border-radius:18px; padding:0;
@@ -157,8 +158,10 @@ body.list-only #list-close, body.list-only #list-fab, body.list-only #event-bann
   #ride-filters label { padding:0 7px; font-size:14px; }
 }
 @media (max-height:500px) {
-  :root { --top:124px; }
-  #mast { display:none; }
+  :root { --top:calc(134px + env(safe-area-inset-top,0px)); }
+  #mast { height:38px; }
+  #calendar { height:52px; padding:1px 6px; }
+  #ride-tools { height:44px; }
   #list-head { padding:0 10px; }
   #list-alert:not(:empty) { padding:4px 10px; margin-bottom:4px; }
 }

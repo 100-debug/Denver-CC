@@ -1528,7 +1528,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   let listOnly = false;
 
   function validRideList(rows) {
-    return Array.isArray(rows) && rows.every(r => r && typeof r.club_name === 'string' &&
+    return Array.isArray(rows) && rows.every(r => r && typeof r.id === 'string' && r.id && typeof r.club_name === 'string' &&
       typeof r.title === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(r.date) &&
       Array.isArray(r.starting_location) && r.starting_location.length >= 2 &&
       r.starting_location.slice(0, 2).every(Number.isFinite) &&
@@ -1833,7 +1833,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     if (!selectedRide) listPanel.classList.add('open');
   }
   map?.on('error', e => {
-    if (mapBroken || !(e.tile || e.sourceId)) return;
+    if (mapBroken || !(e.tile || e.sourceId || e.source?.type === 'raster' || e.source?.type === 'vector')) return;
     const now = Date.now();
     recentErrors = recentErrors.filter(t => now - t <= 5000);
     recentErrors.push(now);

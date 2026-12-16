@@ -21,5 +21,5 @@ jobs:
       - run: node --test backend/tests/*.test.cjs
       - name: Verify mobile layout with isolated ride fixtures
         run: |
-          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 maplibre-gl@5.24.0
           node backend/tests/mobile.cjs

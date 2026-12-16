@@ -16,7 +16,8 @@
 // pages in its own folder and below.
 // ============================================================
 
-const CACHE_NAME  = 'map-tiles-v1';      // bump to v2 to force-clear all cached tiles
+const CACHE_PREFIX = 'denver-cc-map-tiles-';
+const CACHE_NAME = CACHE_PREFIX + 'v2';
 const MAX_AGE_SEC = 120 * 24 * 3600;      // 120 days in seconds
 
 function normalizeRequest(request) {
@@ -37,7 +38,7 @@ async function saveTile(cache, cacheKey, response) {
 }
 
 // Runs once when this SW version activates (fresh install or after a CACHE_NAME bump).
-// 1. Deletes every cache that isn't CACHE_NAME (cleans up old versions).
+// 1. Deletes only older versions of this app’s cache (cleans up old versions).
 // 2. Sweeps the current cache and deletes anything already older than MAX_AGE_SEC,
 //    so the cache never silently accumulates tiles and grows in size.
 self.addEventListener('activate', event => {
@@ -46,7 +47,7 @@ self.addEventListener('activate', event => {
 
       // 1. Delete old cache versions
       await Promise.all(
-        keys.filter(key => key !== CACHE_NAME).map(key => caches.delete(key))
+        keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map(key => caches.delete(key))
       );
 
       // 2. Sweep expired tiles out of the current cache
@@ -58,7 +59,7 @@ self.addEventListener('activate', event => {
         requests.map(async req => {
           const res        = await cache.match(req);
           const cachedTime = res?.headers.get('sw-cache-time');
-          if (!cachedTime) return;
+          if (!Number.isFinite(parseInt(cachedTime, 10))) return cache.delete(req);
           const age = (now - parseInt(cachedTime, 10)) / 1000;
           if (age >= MAX_AGE_SEC) await cache.delete(req);
         })
@@ -68,11 +69,12 @@ self.addEventListener('activate', event => {
 });
 
 self.addEventListener('fetch', event => {
-  const url = event.request.url;
+  const url = new URL(event.request.url);
 
   // Only intercept map vector tile requests. Ignore everything else.
   // HEAD requests (used for the availability) are not cached
-  if (!url.includes('api.maptiler.com/tiles/') && !/^https:\/\/tiles\.openfreemap\.org\/planet\/.+\.pbf/.test(url)) return;
+  if (!(url.origin === 'https://api.maptiler.com' && url.pathname.startsWith('/tiles/')) &&
+      !(url.origin === 'https://tiles.openfreemap.org' && /^\/planet\/.+\.pbf$/.test(url.pathname))) return;
 
   if (event.request.method !== 'GET') return;
 

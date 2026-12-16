@@ -35,7 +35,7 @@ jobs:
         continue-on-error: true
         run: |
           if git fetch --depth 1 origin data 2>/dev/null; then
-            for f in club_rides races weather detailed_weather clubs geocache; do
+            for f in club_rides races weather detailed_weather clubs geocache status; do
               git show "FETCH_HEAD:$f.json" > "data/$f.json.new" 2>/dev/null \
                 && python3 -c "import json,sys; json.load(open(sys.argv[1]))" "data/$f.json.new" \
                 && mv "data/$f.json.new" "data/$f.json" || rm -f "data/$f.json.new"

@@ -9,6 +9,23 @@ As of November 2026 no equivalent existed for Denver: the closest things are han
 (Bike Community, Holy Cow's "Denver Stampedes", Meetup, Bicycle Colorado's calendar), none of which
 pull club rides onto a live map.
 
+## Finding a ride
+
+Tap **Filters** to narrow rides by start time, distance, ride type, pace and climbing.
+Missing route details stay visible by default. Turn that option off for strict matches.
+The area selector, day counts and list use the same filters. Shared links temporarily
+reveal a matching ride without replacing saved preferences. Clear all filters resets the area too.
+
+Tap the update time next to Filters to check source outages. After a successful refresh, a failed
+club can retain its previously verified future rides for less than 24 hours. Those rides carry
+an **Unverified** label and a Mountain time timestamp. Check with the organizer before leaving.
+A successful empty response removes old rides immediately. Disabled clubs contribute nothing.
+The first deployment needs one clean retrieval per provider to establish dated history.
+
+The status file exposes a per-club state, last success, check time and retained count. Unverified
+rides never get fresh route forecasts. When WebGL or the map style fails to load, the list and
+calendar are still available. Map recovery requires a reload.
+
 ## What it does
 
 - **7-day calendar** with a ride count per day; the first day with rides loads automatically
@@ -110,6 +127,7 @@ in the `races.json` format below.
 ```bash
 python3 backend/build_data.py          # refresh data/ (Python 3.9+, no packages needed)
 python3 -m unittest discover -s backend/tests
+node --test backend/tests/frontend.test.cjs  # Node 22+, no package install
 python3 -m http.server 8000            # then open http://localhost:8000
 ```
 

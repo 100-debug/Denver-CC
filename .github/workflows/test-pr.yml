@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate project agent definitions
+        run: python3 backend/check_team.py
       - run: python3 -m unittest discover -s backend/tests
       - run: node --test backend/tests/*.test.cjs
       - name: Verify mobile layout with isolated ride fixtures

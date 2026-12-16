@@ -3,3 +3,6 @@
 __pycache__/
 _data/
 _site/
+
+# Generated address lookups are private to each build.
+/data/geocache.json

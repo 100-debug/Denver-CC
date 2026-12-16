@@ -9,6 +9,15 @@ As of November 2026 no equivalent existed for Denver: the closest things are han
 (Bike Community, Holy Cow's "Denver Stampedes", Meetup, Bicycle Colorado's calendar), none of which
 pull club rides onto a live map.
 
+## Development team
+
+[The team guide](AGENTS.md) routes work to six project agents for product decisions,
+mobile implementation, data integrity, privacy, independent tests and releases.
+For a full review, ask “Run the Denver CC team against this branch, reproduce the highest-impact
+problems and report release risks.” [The product plan](docs/product.md) records the evidence
+behind each priority and how to test it. The agent briefs apply during development sessions.
+Pull requests run automated checks without an AI service, account or API key.
+
 ## Finding a ride
 
 The seven days follow **America/Denver**, including when traveling. Phones start with
@@ -21,12 +30,14 @@ identified uniquely. An imported calendar file does not subscribe you to future 
   surface, route availability, pace and climbing on this device. Surface uses the
   measured unpaved share. “Some unpaved” includes any nonzero share. Ride type is
   a separate classification. Missing measurements appear by default and are flagged
-  when they affect a match. Turn off **Include unknown details** for strict results.
+  when they affect a match. The list and filter preview separate confirmed matches
+  from listings missing requested details. Hide those listings with one tap.
 - **Saved** keeps a local shortlist across areas and filters. Opening a shared or saved
   ride temporarily reveals it. Closing restores your filters. The shortlist compares
   each current listing with the start time, coordinates and route ID, distance and gain
   saved on this device. A missing ride stays listed as unavailable without an actionable
-  old schedule. Saved records age out on reload seven days after their original start.
+  old schedule. Saved rides expire seven days after their original start. The app removes
+  expired records from local storage while open or on the next visit.
   No account, notification service or cross-device sync is involved.
 - **Ride updates** opens from the ride count at the top. It lists the last successful
   check for each source, outages and retained counts. If the map cannot load or tiles
@@ -177,15 +188,20 @@ Same formats as boulderrides.cc, with added fields.
   `pace_mph`, `route` (`[lat, lng, altitude_m, surface]`, surface `1` paved, `0` unpaved, `null` unknown; empty when no route was posted)
 - `races.json`: `name`, `url`, `reg_link`, `location`, `latitude`, `longitude`, `region`, `type`, `date`
 - `weather.json`: per date, two time slots with `temperature_F`, `description`, `symbol`
-- `detailed_weather.json`: per ride, forecast samples every 20 minutes along the route
+- `detailed_weather.json`: forecast samples every 20 minutes along the route, keyed by
+  `ride_id`. Older forecasts require a unique club, title and time. The planner passes
+  the matching samples and route directly to the weather frame in memory. A table
+  shows the samples if the chart library fails to load.
 - `status.json` includes `rides_sha256`, `generated_at`, `forecast_checked_at`, `weather_checked_at` and
   `sources` with opaque key, provider, club, state, last success, check time and counts.
   Failure reasons are restricted to timeout, malformed or unavailable.
-- `clubs.json` and `geocache.json` hold the source list and cached address lookups.
+- `clubs.json` lists public sources. `geocache.json` is a local address cache excluded from both publication targets.
 
 ## Known limits
 
 - Strava clubs need credentials (above). Strava only lists the next occurrence of a recurring event.
+  Each build rechecks visibility once per unique Strava route before reusing geometry.
+  Monitor quota and pin-only counts during rollout. Hosted builds have no persistent geocoding cache.
 - Sources with no machine-readable feed are not shown: clubs that publish rides only as text on their own
   site or on Facebook/Instagram (for example DBTC's monthly schedule page, Our Mutual Friend, Denver Cruiser
   Ride, and unofficial rides such as The Meridian or the FDR).

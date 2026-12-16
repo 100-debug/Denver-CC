@@ -1,0 +1,45 @@
+name: Offline ride tests
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Validate project agent definitions
+        run: python3 backend/check_team.py
+      - run: python3 -m unittest discover -s backend/tests
+      - run: node --test backend/tests/*.test.cjs
+      - name: Verify mobile layout with isolated ride fixtures
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 maplibre-gl@5.24.0
+          node backend/tests/mobile.cjs
+  apple:
+    name: Native ride planner
+    runs-on: macos-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test feed, filters and exports in two time zones
+        run: sh Apple/Tests/run.sh
+      - name: Build the Mac application
+        run: bash Apple/build.sh macos
+      - name: Build the iPhone and iPad application
+        run: bash Apple/build.sh simulator
+      - name: Launch the archived planner in an isolated iPhone simulator
+        env:
+          DCC_RUNNER: ${{ runner.environment }}
+        run: bash Apple/Tests/smoke.sh

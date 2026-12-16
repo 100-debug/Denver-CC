@@ -4,15 +4,12 @@
 <!--
   NOTES
   ─────────
-  Single HTML file that fetches detailed_weather.json and charts the forecast
-  along a single ride's route: the /detailed_weather/ page of the site
-  Expects two URL params set by the link that opens this page:
-    ?title=<ride_title>&date=<YYYY-MM-DD HH:MM>
-  (both must match a "ride_title"/"date" pair in detailed_weather.json)
+  The planner passes the selected route and matched forecast in memory via
+  the same-origin frame element. This page makes no additional feed request.
 -->
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- Empty without ?title=&date= params, so keep it out of search results (don't Disallow it in robots.txt, or crawlers never see this tag). -->
+<!-- A standalone visit has no selected ride. -->
 <meta name="robots" content="noindex, follow">
 <title>Detailed Weather · Denver Group Rides</title>
 
@@ -70,6 +67,9 @@
   .unit-btn:active { transform: scale(0.98); }
 
   #status { padding: 40px 16px; text-align: center; color: #888; font-size: 0.9rem; }
+  #forecast-table { margin: 18px auto; border-collapse: collapse; width: min(94%, 640px); font-size: 0.86rem; }
+  #forecast-table :is(th, td) { padding: 10px 3px; text-align: right; border-bottom: 1px solid #ddd; }
+  #forecast-table caption { padding: 8px; font-weight: bold; }
 
   /* One section per chart: a label + its canvas. */
   .chart-block { max-width: 700px; margin: 24px auto; padding: 0 16px; }
@@ -105,6 +105,11 @@
 
 <!-- Charts are hidden until a matching ride with samples is found. -->
 <div id="charts" hidden>
+  <table id="forecast-table" hidden>
+    <caption>Along the route</caption>
+    <thead><tr><th>Time (MT)</th><th>Temp</th><th>Wind</th><th>Rain</th></tr></thead>
+    <tbody></tbody>
+  </table>
   <div class="chart-block"><canvas id="chart-temp"></canvas></div>
   <div class="chart-block"><canvas id="chart-wind"></canvas></div>
   <div class="chart-block" id="windmap-block"><div class="legend"><div class="legend-item">Wind direction</div></div><div id="chart-windmap"></div></div>
@@ -124,25 +129,6 @@
       window.location.href = '../';
     }
   }
-
-  const DATA_SOURCES = ['https://raw.githubusercontent.com/100-debug/Denver-CC/data/', '../data/'];
-  // Live data branch first, bundled snapshot second (same as index.html).
-  async function fetchData(file, options) {
-    let lastError = null;
-    for (const base of DATA_SOURCES) {
-      try {
-        const res = await fetch(base + file, options);
-        if (res.ok) return res;
-        lastError = new Error(base + file + ' -> HTTP ' + res.status);
-      } catch (e) { lastError = e; }
-    }
-    throw lastError;
-  }
-
-  // Read which ride to show from the URL, e.g. ?title=Lollipop&date=2026-10-11 09:00
-  const params = new URLSearchParams(location.search);
-  const rideTitle = params.get('title');
-  const rideDate  = params.get('date');
 
   // Converts a sample's ISO timestamp into "minutes since midnight" (a plain
   // number). Parsed straight from the string (no Date object), so there's no
@@ -560,6 +546,7 @@
 
   // Toggled by the unit button; rebuilds the charts and note in the new unit system.
   function toggleUnits() {
+    if (!rideData) return;
     isMetric = !isMetric;
     document.getElementById('unit-btn').classList.toggle('active', isMetric);
 
@@ -604,6 +591,22 @@
     document.getElementById('weather-note').textContent =
       `Data provided by the National Weather Service. Average speed: ${averageSpeed} (including stops).`;
 
+    if (typeof Chart === 'undefined') {
+      // The samples remain useful when the chart provider cannot load.
+      document.querySelectorAll('.chart-block').forEach(block => { block.hidden = true; });
+      const table = document.getElementById('forecast-table');
+      const body = table.tBodies[0];
+      body.replaceChildren();
+      for (const s of ride.samples) {
+        const row = body.insertRow();
+        for (const value of [formatTime12h(s.timestamp.slice(11, 16)),
+          Math.round(convTemp(s.temp_F)) + tempUnit, Math.round(convWind(s.wind_speed_mph)) + ' ' + windUnit,
+          Math.round(s.rain_chance) + '%']) row.insertCell().textContent = value;
+      }
+      table.hidden = false;
+      return;
+    }
+
     // Builds one series' {x, y} points from a sample field name, applying an optional unit conversion.
     const series = (field, conv = v => v) => ride.samples.map((s, i) => ({ x: sampleMinutes[i], y: conv(s[field]) }));
 
@@ -644,32 +647,22 @@
 
     // The wind map doesn't depend on units, so it's drawn only once.
     const windmapBlock = document.getElementById('windmap-block');
-    windmapBlock.hidden = !route;
-    if (route && !windMap) drawWindMap('chart-windmap', route, segments, ride.samples);
+    windmapBlock.hidden = !route || typeof maplibregl === 'undefined';
+    if (!windmapBlock.hidden && !windMap) drawWindMap('chart-windmap', route, segments, ride.samples);
   }
 
-  (async function init() {
+  (function init() {
     const statusEl = document.getElementById('status');
     try {
-      const res = await fetchData('detailed_weather.json?v=' + Date.now(), { cache: 'no-store' });
-      const data = await res.json();
-      const ride = data.rides.find(r => r.ride_title === rideTitle && r.date === rideDate);
-
-      if (!ride || ride.status !== 'available' || !ride.samples.length) {
-        statusEl.textContent = 'Detailed weather forecast is not available for this ride.';
+      const handoff = window.frameElement?.rideWeather;
+      const ride = handoff?.forecast;
+      if (!handoff?.id || ride?.ride_id !== handoff.id || ride.status !== 'available' ||
+          !Array.isArray(ride.samples) || !ride.samples.length || !(handoff.route?.length > 1)) {
+        document.getElementById('ride-subtitle').textContent = 'Route weather';
+        statusEl.textContent = 'Open Weather from a ride card to see the forecast for that route.';
         return;
       }
-
-      // This page only supports being reached by clicking a route on the
-      // main map: that's the only place the route data it needs (below) gets
-      // handed off via sessionStorage. Without it there's nothing to show,
-      // so send the user back rather than re-fetching/recomputing everything
-      // from scratch here.
-      const handoff = JSON.parse(sessionStorage.getItem('detailedWeatherRoute') || 'null');
-      if (!handoff || handoff.title !== rideTitle || handoff.date !== rideDate || !(handoff.route?.length > 1)) {
-        goHome();
-        return;
-      }
+      const data = {sample_interval_minutes: handoff.sample_interval_minutes};
 
       document.getElementById('ride-title').textContent = ride.ride_title;
 
@@ -691,6 +684,8 @@
       document.getElementById('charts').hidden = false;
       render();
     } catch {
+      statusEl.hidden = false;
+      document.getElementById('charts').hidden = true;
       statusEl.textContent = 'Could not load the weather forecast.';
     }
   })();

@@ -19,28 +19,22 @@ concurrency:
 
 jobs:
   build:
-    # pushes only trigger a rebuild on the default branch
-    if: github.event_name != 'push' || github.ref_name == github.event.repository.default_branch
+    # Manual runs and pushes both publish, so require the default branch even for dispatch.
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
-      # Start from the data that is live right now, so a source that is down for
-      # one run keeps its last good file instead of going blank.
+      # An unreachable branch must not be mistaken for the first publication.
       - name: Restore last published data
-        continue-on-error: true
-        run: |
-          if git fetch --depth 1 origin data 2>/dev/null; then
-            for f in club_rides races weather detailed_weather clubs geocache; do
-              git show "FETCH_HEAD:$f.json" > "data/$f.json.new" 2>/dev/null \
-                && python3 -c "import json,sys; json.load(open(sys.argv[1]))" "data/$f.json.new" \
-                && mv "data/$f.json.new" "data/$f.json" || rm -f "data/$f.json.new"
-            done
-          fi
+        id: restore
+        run: python3 backend/verify_publication.py restore >> "$GITHUB_OUTPUT"
 
       - name: Run backend tests
         run: python3 -m unittest discover -s backend/tests
@@ -52,12 +46,15 @@ jobs:
           STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
         run: python3 backend/build_data.py
 
+      - name: Verify ride history and stage public files for both branches
+        run: python3 backend/verify_publication.py stage
+
       # One commit, replaced on every run, so the repository does not grow.
       - name: Publish data branch
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PREVIOUS_DATA: ${{ steps.restore.outputs.previous }}
         run: |
-          rm -rf _data && mkdir _data && cp data/*.json _data/
           printf '# Data branch\n\nRebuilt automatically by the "Update ride data" workflow. Do not edit by hand.\n' > _data/README.md
           cd _data
           git init -q -b data
@@ -65,7 +62,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Ride data $(date -u +%Y-%m-%dT%H:%MZ)"
-          git push -q --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
+          git push -q --force-with-lease="refs/heads/data:${PREVIOUS_DATA}" "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" data
 
       # The site itself, as a `gh-pages` branch (one commit, replaced on every run).
       # GitHub Pages serves it at https://<owner>.github.io/<repo>/ once Pages is on
@@ -74,8 +71,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          rm -rf _site && mkdir _site
-          cp -r index.html gpx detailed_weather assets data sw.js manifest.json robots.txt LICENSE _site/
+          cp -r index.html gpx detailed_weather assets sw.js manifest.json robots.txt LICENSE _site/
           touch _site/.nojekyll
           cd _site
           git init -q -b gh-pages

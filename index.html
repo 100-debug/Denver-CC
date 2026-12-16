@@ -14,7 +14,7 @@
 
   <!-- Page identity -->
   <title>Denver Group Rides – All clubs, one map</title>
-  <meta name="description" content="Find group rides across metro Denver and Boulder on one interactive map, updated twice daily from Strava and Ride with GPS.">
+  <meta name="description" content="Find group rides across metro Denver and Boulder on one interactive map, with hourly updates from local clubs.">
 
   <!-- Viewport -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -25,7 +25,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes"> <!-- iOS -->
   <meta name="apple-mobile-web-app-title" content="Denver Rides">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#ffffff">
+  <meta name="theme-color" content="#112d30">
 
   <!-- Favicon -->
   <link rel="icon" type="image/svg+xml" href="assets/icons/icon.svg">
@@ -39,23 +39,25 @@
   <meta property="og:description" content="Group rides across metro Denver and Boulder, all in one place.">
   <meta property="og:type"        content="website">
 
-  <!-- Start downloading the ride/race/weather data now, in parallel with MapLibre. Without this, the data
-       only starts downloading after the MapLibre script has loaded. This helps with connections that are not super fast -->
+  <!-- Bound the time spent reading each mirror, including the response body. -->
   <script>
-    // Data is rebuilt every day by the backend workflow and published on the repository's 'data' branch.
+    // Data is rebuilt hourly by the backend workflow and published on the repository's 'data' branch.
     // The site reads it from there, wherever the site itself is hosted. If that is unreachable, it falls
     // back to the snapshot bundled with the site in data/.
     const DATA_SOURCES = ['https://raw.githubusercontent.com/100-debug/Denver-CC/data/', 'data/'];
-    async function fetchData(file, options) {
-      let lastError = null;
-      for (const base of DATA_SOURCES) {
-        try {
-          const res = await fetch(base + file, options);
-          if (res.ok) return res;
-          lastError = new Error(base + file + ' -> HTTP ' + res.status);
-        } catch (e) { lastError = e; }
-      }
-      throw lastError;
+    async function readAt(base, file) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(base + file, {cache:'no-cache', signal:controller.signal});
+        if (!response.ok) return null;
+        if (file === 'club_rides.json' && response.arrayBuffer) {
+          const bytes = await response.arrayBuffer();
+          return {bytes, data:JSON.parse(new TextDecoder().decode(bytes))};
+        }
+        return {data:await response.json()};
+      } catch { return null; }
+      finally { clearTimeout(timeout); }
     }
   </script>
 
@@ -746,10 +748,48 @@
     }
     .race-actions a.primary { background: var(--tint); color: #fff !important; }
 
+    /* Keep filters and source health accessible above the map and outside the day strip. */
+    #map { height: calc(100% - 112px); background: #edf2f5; }
+    #weather-widget, #event-banner { top: 122px !important; }
+    #ride-tools { display:flex; align-items:center; gap:8px; padding:0 12px; height:48px; background:#fff;
+      box-shadow:inset 0 -1px var(--separator); }
+    #ride-tools button, #ride-filters button, #list-filter {
+      cursor:pointer; border:0; min-height:40px; border-radius:12px; padding:0 12px; font:600 14px var(--font);
+      background:var(--tint-soft); color:#075daf; }
+    #ride-tools button { flex-shrink:0; }
+    #ride-tools #feed-health { min-width:0; flex:1; background:none; color:var(--label-2); font-size:13px;
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; padding:0 6px; }
+    #ride-tools #feed-health.warning, .sheet-badge.unverified { color:#87440a; background:#fff0d5; }
+    #ride-tools #filters-open.active, #ride-filters .apply { background:#0869ce; color:white; }
+    #ride-filters { background:#f2f2f7; color:var(--label); border:0; border-radius:22px; padding:18px;
+      box-sizing:border-box; width:min(400px,94vw); max-height:90dvh; box-shadow:var(--shadow); }
+    #ride-filters::backdrop { background:#0f203448; }
+    #ride-filters h2 { margin:0; font-size:22px; }
+    #ride-filters header, #ride-filters footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    #ride-filters label { display:flex; gap:6px; min-height:48px; align-items:center; justify-content:space-between;
+       padding:0 12px; border-bottom:1px solid var(--separator); font-size:15px; }
+    #ride-filters .options { margin:14px 0; background:white; border-radius:14px; overflow:hidden; }
+    #ride-filters label:last-child { border:0; }
+    #ride-filters select { max-width:62%; min-height:44px; border:0; background:white; color:#075daf;
+       font:500 16px var(--font); text-align:right; }
+    #ride-filters input { width:20px; height:20px; }
+    #ride-filters p, #feed-issues { font-size:13px; line-height:1.45; color:var(--label-2); }
+    #feed-issues { max-height:120px; overflow:auto; padding-left:18px; }
+    #feed-issues:empty { display:none; }
+    #list-head { gap:8px; }
+    #list-filter { margin-left:auto; }
+    .list-alert { font-size:13px; background:#fff0d5; padding:10px 14px; color:#87440a; }
+    .list-alert:empty { display:none; }
+    .list-main .unverified { font-size:12px; display:block; font-weight:600; color:#87440a; margin-top:4px; }
+    body.list-only #map { display:none; }
+    body.list-only #list-panel { max-height:calc(100dvh - 196px - var(--safe-bottom)); bottom:calc(74px + var(--safe-bottom));
+      left:12px; right:12px; margin:auto; width:min(560px,calc(100vw - 24px)); padding:0; border-radius:20px; }
+    body.list-only #weather-widget { display:none !important; }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
   </style>
+  <link rel="stylesheet" href="assets/planner.css">
 </head>
 <body>
 
@@ -761,8 +801,53 @@
   </div>
 </div>
 
-<!-- Day-picker calendar strip -->
-<div id="calendar"></div>
+<header id="mast">
+  <h1><svg viewBox="0 0 44 30" width="38" height="28" fill="none" aria-hidden="true">
+    <circle cx="32" cy="7" r="5" fill="#e0f974"/>
+    <path d="M2 25 16 5l14 20H2Zm11 0L26 12l15 13H30" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+  </svg>Denver CC</h1>
+  <button id="feed-health" type="button" aria-haspopup="dialog" aria-live="polite">Checking rides…</button>
+</header>
+<div id="calendar" aria-label="Next seven days, Mountain time"></div>
+<div id="ride-tools">
+  <button id="filters-open" type="button" aria-haspopup="dialog">Filters</button>
+  <div id="applied" aria-label="Applied filters"></div>
+  <button id="saved-open" type="button" aria-haspopup="dialog">Saved</button>
+</div>
+<dialog id="saved-dialog" aria-labelledby="saved-title" class="planner-dialog">
+  <header><h2 id="saved-title">Saved rides</h2><button id="saved-close" type="button">Done</button></header>
+  <p id="saved-note">This device only. Saved rides appear here across all areas and filters.</p>
+  <div id="saved-body"></div>
+</dialog>
+<dialog id="health-dialog" aria-labelledby="health-title" class="planner-dialog">
+  <header><h2 id="health-title">Ride updates</h2><button id="health-close" type="button">Done</button></header>
+  <p id="feed-description"></p>
+  <button id="refresh-now" type="button">Check again</button>
+  <ul id="feed-issues"></ul>
+</dialog>
+<dialog class="planner-dialog" id="ride-filters" aria-labelledby="ride-filter-title">
+  <form id="filter-form">
+    <header><h2 id="ride-filter-title">Find a ride</h2><button type="button" id="filter-cancel">Cancel</button></header>
+    <div class="options">
+      <label class="search-field"><input type="search" placeholder="Club, ride or meeting point" id="ride-query" aria-label="Search club, ride or meeting point" maxlength="80"></label>
+      <label>Area <select id="filter-area" name="area"><option value="all">All areas</option><option value="denver">Denver</option><option value="boulder">Boulder</option><option value="foco">Fort Collins</option><option value="mountains">Mountains</option></select></label>
+      <label>Start <select name="time"><option value="">Any time</option><option value="early">Before 9 am</option><option value="mid">9 am – noon</option><option value="late">Noon onward</option></select></label>
+      <label>Distance <select name="distance"><option value="">Any distance</option><option value="short">Under 20 mi</option><option value="medium">20 to &lt;50 mi</option><option value="long">50+ mi</option></select></label>
+      <label>Ride type <select name="type"><option value="">Any type</option><option value="road">Road</option><option value="gravel">Gravel</option><option value="mtb">Mountain bike</option></select></label>
+      <label>Surface <select name="surface"><option value="">Any surface</option><option value="paved">Paved (0% reported)</option><option value="mixed">Some unpaved</option><option value="dirt">50%+ unpaved</option></select></label>
+      <label>Route <select name="route"><option value="">Any listing</option><option value="posted">Route posted</option><option value="pin">Meetup pin only</option></select></label>
+      <label>Pace <select name="pace"><option value="">Any pace</option><option value="social">Under 14 mph</option><option value="steady">14 to &lt;18 mph</option><option value="fast">18+ mph</option></select></label>
+      <label>Climbing <select name="climb"><option value="">Any elevation</option><option value="flat">Under 1,000 ft</option><option value="hilly">1,000 to &lt;3,000 ft</option><option value="steep">3,000+ ft</option></select></label>
+      <label>Include unknown details <input type="checkbox" name="unknown" checked></label>
+    </div>
+    <footer>
+      <p id="filter-summary" aria-live="polite"></p>
+      <button type="button" id="filter-clear">Clear all filters</button>
+      <button type="submit" class="apply">Show rides</button>
+    </footer>
+
+  </form>
+</dialog>
 
 <!-- Event banner for special events (floats over the map, centered) -->
  <!-- When no active banner exists in assets/banners/banner.json, this remains hidden -->
@@ -821,7 +906,12 @@
 
 <!-- List of the selected day's rides -->
 <div id="list-panel" role="dialog" aria-label="Rides on the selected day">
-  <div id="list-head"><span id="list-title">Rides</span><button id="list-close" type="button" aria-label="Close list">&times;</button></div>
+  <div id="list-head"><span id="list-title">Rides</span><button id="list-close" type="button" aria-label="Show map">Map</button></div>
+  <div id="list-alert" class="list-alert"></div>
+  <div id="list-matches" hidden>
+    <span id="list-match-summary" role="status"></span>
+    <button type="button" id="list-strict" aria-controls="list-body">Matches only</button>
+  </div>
   <div id="list-body"></div>
 </div>
 
@@ -830,12 +920,14 @@
   <div id="sheet-handle"></div>
   <button id="sheet-close" type="button" aria-label="Close ride details">&times;</button>
   <div id="sheet-body">
+    <div id="sheet-notice" role="status"></div>
     <div id="sheet-header">
       <div id="sheet-color-bar"></div>
       <div id="sheet-club"></div>
     </div>
     <div id="sheet-title"></div>
     <div id="sheet-meta"></div>
+    <div id="forecast-time" class="list-sub" hidden></div>
     <div id="sheet-where"></div>
     <div id="sheet-desc" title="Show more"></div>
     <div id="sheet-profile-wrap" hidden>
@@ -843,6 +935,10 @@
       <div id="sheet-profile-label"><span id="sheet-profile-min"></span><span id="sheet-profile-max"></span></div>
     </div>
     <div id="sheet-actions">
+      <button id="sheet-save" class="sheet-action" type="button" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 4q0-1 1-1h12q1 0 1 1v17l-7-5-7 5Z"/></svg>
+        <span id="save-label">Save</span>
+      </button>
       <button id="sheet-share" class="sheet-action" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3"/><path d="M8 7l4-4 4 4"/><path d="M5 11v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8"/></svg>
         <span>Share</span>
@@ -853,7 +949,7 @@
       </a>
       <button id="sheet-ics" class="sheet-action" type="button" aria-expanded="false" aria-controls="sheet-cal-options">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>
-        <span>Add to calendar</span>
+        <span>Calendar</span>
       </button>
     </div>
     <div id="sheet-cal-options" hidden>
@@ -862,7 +958,7 @@
     </div>
     <a id="sheet-signup-btn" target="_blank" rel="noopener noreferrer" hidden></a>
     <a id="sheet-source-btn" target="_blank" rel="noopener noreferrer">View on...</a>
-    <a id="sheet-weather-btn">Weather</a>
+    <button type="button" id="sheet-weather-btn">Weather</button>
   </div>
 </div>
 
@@ -1136,8 +1232,8 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   async function refreshInfoPageData() {
     infoRefreshedAt = Date.now();
     try {
-      const res = await fetchData('clubs.json', { cache: 'no-cache' });
-      const clubs = await res.json();
+      const clubs = (await readAt(usingBackup ? DATA_SOURCES[1] : DATA_SOURCES[0], 'clubs.json'))?.data;
+      if (!Array.isArray(clubs)) return;
       const box = document.getElementById('club-badges');
       box.innerHTML = clubs.map(c => {
         const cls   = c.region === 'boulder' ? ' boulder' : (c.active ? '' : ' pending');
@@ -1145,15 +1241,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
         return c.url ? `<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">${badge}</a>` : badge;
       }).join('');
     } catch {}
-    try {
-      const res = await fetchData('status.json', { cache: 'no-cache' });
-      const status = await res.json();
-      const when = new Date(status.generated_at);
-      if (!isNaN(when)) {
-        document.getElementById('data-status').textContent =
-          ' Data last updated ' + when.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + '.';
-      }
-    } catch {}
+    document.getElementById('data-status').textContent = ' Data last updated ' + checkedTime(feedStatus?.generated_at) + '.';
   }
 
   window.openInfoPage = function() { // window. prefix makes this function accessible from the HTML button element.
@@ -1201,7 +1289,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
       const banner = await res.json();
 
       // Compare today's date (midnight local time) against the banner's date window
-      const today = new Date();
+      const today = parseLocalDate(denverToday());
       today.setHours(0, 0, 0, 0);
       const start = new Date(banner.start + 'T00:00:00');
       const end   = new Date(banner.end   + 'T00:00:00');
@@ -1341,22 +1429,35 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   }
 
   // Start with the primary style. If it fails to load (e.g., MapTiler quota exceeded), swap to the fallback once.
-  const map = new maplibregl.Map({
-    container: 'map',
-    style:     maptilerStyleUrl,
-    center:    [DEFAULT_CENTER[1], DEFAULT_CENTER[0]], // MapLibre: [lng, lat]
-    zoom:      DEFAULT_ZOOM,
-    maxZoom:   16,
-  });
+  let map = null;
+  try {
+    map = new maplibregl.Map({
+      container: 'map',
+      style:     maptilerStyleUrl,
+      center:    [DEFAULT_CENTER[1], DEFAULT_CENTER[0]], // MapLibre: [lng, lat]
+      zoom:      DEFAULT_ZOOM,
+      maxZoom:   16,
+    });
+  } catch {
+    // The club list, filters and calendar still work without WebGL or the map CDN.
+    map = null;
+  }
 
   // If the primary style fails to load, silently fall back (only once, and only if there is a different style to fall back to).
   let styleFallbackUsed = maptilerStyleUrl === fallbackStyleUrl;
-  map.on('error', (e) => {
-    if (styleFallbackUsed) return;
+  map?.on('error', (e) => {
+    if (styleFallbackUsed || e.tile) return;
     if (e.error?.message?.toLowerCase().includes('style') ||
         e.error?.status === 401 || e.error?.status === 403) {
       styleFallbackUsed = true;
       console.warn('Primary map style unavailable, falling back to OpenFreeMap');
+      if (selectedDate()) {
+        map.once('style.load', () => {
+          arrowImageIds.clear();
+          restoreAllRoutes = null;
+          if (!listOnly) reconcile(true);
+        });
+      }
       map.setStyle(fallbackStyleUrl, { diff: false });  // Do a clean style replacement
     }
   });
@@ -1366,7 +1467,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   let mapResizeFrame = 0;
   const syncMapSize = () => {
     cancelAnimationFrame(mapResizeFrame);
-    mapResizeFrame = requestAnimationFrame(() => map.resize());
+    mapResizeFrame = requestAnimationFrame(() => map?.resize());
   };
   window.addEventListener('resize', syncMapSize);
   window.addEventListener('orientationchange', syncMapSize);
@@ -1383,17 +1484,17 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   setProgress(10, 'Loading group rides…');     // Progress bar. Milestone 1: map object created
 
   // Map credits stay behind the (i) button instead of opening as a bar across the map
-  map.once('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
+  map?.once('load', () => document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'));
 
   // Zoom in/out buttons (compass hidden)
-  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
+  map?.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-left');
 
   // Tracks the currently visible desktop hover popup
   let activePopup = null;
   const rideHitLayerIds = new Set();
 
   // MapLibre layer clicks also reach this listener; only dismiss on empty map.
-  map.on('click', e => {
+  map?.on('click', e => {
     const layers = [...rideHitLayerIds];
     if (layers.length && map.queryRenderedFeatures(e.point, { layers }).length) return;
     closeSheet();
@@ -1417,14 +1518,227 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   let regionFilter = 'all';
   try {
     const saved = localStorage.getItem('regionFilter');
-    if (saved && REGION_VIEWS[saved]) regionFilter = saved;
+    if (saved && Object.hasOwn(REGION_VIEWS, saved)) regionFilter = saved;
   } catch {}
+
+  const filterForm = document.getElementById('filter-form');
+  const filtersDialog = document.getElementById('ride-filters');
+  const filtersOpen = document.getElementById('filters-open');
+  const feedHealth = document.getElementById('feed-health');
+  const filterFields = Array.from(filterForm.querySelectorAll('select')).filter(s => s.name !== 'area');
+  const areaField = document.getElementById('filter-area');
+  const queryField = document.getElementById('ride-query');
+  const healthDialog = document.getElementById('health-dialog');
+  const savedDialog = document.getElementById('saved-dialog');
+  let feedStatus = null;
+  let rideLoadFailed = false;
+  let listOnly = false;
+
+  function validRideList(rows) {
+    return Array.isArray(rows) && rows.every(r => r && typeof r.id === 'string' && r.id && typeof r.club_name === 'string' &&
+      typeof r.title === 'string' && /^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(r.date) &&
+      Array.isArray(r.starting_location) && r.starting_location.length >= 2 &&
+      r.starting_location.slice(0, 2).every(Number.isFinite) &&
+      (r.route == null || (Array.isArray(r.route) && r.route.every(p => Array.isArray(p) &&
+        Number.isFinite(p[0]) && Number.isFinite(p[1])))) &&
+      ['dist_mi','elev_gain_ft','pace_mph','unpaved_pct'].every(k => r[k] == null || Number.isFinite(r[k])) &&
+      (r.start_name == null || typeof r.start_name === 'string') &&
+      (r.start_address == null || typeof r.start_address === 'string'));
+  }
+
+  function hasRoute(r) { return !r.unverified && r.has_route !== false && Array.isArray(r.route) && r.route.length >= 2; }
+  const detailLabels = {distance:'distance', type:'ride type', surface:'surface', pace:'pace', climb:'elevation gain'};
+  function filtersByDetails(filters) {
+    return Object.keys(detailLabels).some(key => filters[key]);
+  }
+
+  // null rejects a known mismatch. A list identifies exactly which requested
+  // details are missing. An empty list means all requested details match.
+  function missingFilters(ride, filters) {
+    const bucket = (value, lo, hi, names) => Number.isFinite(value) ?
+      names[value < lo ? 0 : value < hi ? 1 : 2] : null;
+    if (filters.query && ![ride.club_name, ride.title, ride.start_name, ride.start_address]
+      .some(v => v && v.toLowerCase().includes(filters.query.toLowerCase()))) return null;
+    if (filters.route && (hasRoute(ride) ? 'posted' : 'pin') !== filters.route) return null;
+    const start = bucket(Number(ride.date.split(' ')[1]?.slice(0, 2)), 9, 12, ['early', 'mid', 'late']);
+    if (filters.time && start !== filters.time) return null;
+    const pct = ride.unpaved_pct;
+    const actual = {
+      distance: bucket(ride.dist_mi, 20, 50, ['short', 'medium', 'long']),
+      type: ride.ride_type,
+      // "Some unpaved" includes rides with 50% or more unpaved.
+      surface: !Number.isFinite(pct) ? null : pct === 0 ? 'paved' :
+        pct >= 50 && filters.surface === 'dirt' ? 'dirt' : 'mixed',
+      pace: bucket(ride.pace_mph, 14, 18, ['social', 'steady', 'fast']),
+      climb: bucket(ride.elev_gain_ft, 1000, 3000, ['flat', 'hilly', 'steep']),
+    };
+    const missing = [];
+    for (const key of Object.keys(detailLabels)) {
+      if (!filters[key]) continue;
+      if (actual[key] == null) missing.push(detailLabels[key]);
+      else if (actual[key] !== filters[key]) return null;
+    }
+    return missing;
+  }
+  function rideMatches(ride, filters) {
+    const missing = missingFilters(ride, filters);
+    return missing !== null && (!missing.length || !!filters.unknown);
+  }
+  function missingLabel(fields) {
+    const text = fields.length === 2 ? fields.join(' and ') : fields.join(', ');
+    return text.charAt(0).toUpperCase() + text.slice(1) + ' unknown';
+  }
+  // Each visible ride counts once even if multiple measurements are missing.
+  function summarizeMatches(visible, filters) {
+    const fields = new Set();
+    let partial = 0;
+    for (const ride of visible) {
+      const missing = missingFilters(ride, filters);
+      if (missing?.length) {
+        partial++;
+        missing.forEach(label => fields.add(label));
+      }
+    }
+    const known = visible.length - partial;
+    const label = fields.size === 1 ? [...fields][0] : 'details';
+    const text = known + (known === 1 ? ' match' : ' matches') +
+      (partial ? ' · ' + partial + ' missing ' + label : '');
+    return {text, partial};
+  }
+
+  function readFilters() {
+    return { ...Object.fromEntries(filterFields.map(s => [s.name, s.value])),
+      query:(queryField.value || '').trim(), unknown:filterForm.elements.unknown.checked };
+  }
+  function populateFilters(values) {
+    areaField.value = regionFilter;
+    queryField.value = typeof values.query === 'string' ? values.query.slice(0, 80) : '';
+    filterFields.forEach(s => { s.value = Array.from(s.options).some(o => o.value === values[s.name]) ? values[s.name] : ''; });
+    filterForm.elements.unknown.checked = values.unknown !== false;
+  }
+  function loadPreferences() {
+    let values;
+    try { values = JSON.parse(localStorage.getItem('rideFilters:v1')); } catch {}
+    populateFilters(values || {});
+    return readFilters();
+  }
+  let rideFilters = loadPreferences();
+  let beforeReveal = null;
+  function activeLabels() {
+    const labels = filterFields.filter(s => rideFilters[s.name]).map(s =>
+      Array.from(s.options).find(o => o.value === rideFilters[s.name])?.textContent || rideFilters[s.name]);
+    if (regionFilter !== 'all') labels.unshift(REGION_VIEWS[regionFilter].label);
+    if (rideFilters.query) labels.unshift('“' + rideFilters.query + '”');
+    if (filtersByDetails(rideFilters) && !rideFilters.unknown) labels.push('Strict');
+    return labels;
+  }
+  function editFilters() {
+    populateFilters(rideFilters);
+    previewFilters();
+    filtersDialog.showModal();
+  }
+  function previewFilters() {
+    const next = readFilters();
+    const area = areaField.value || 'all';
+    const matches = allRides.filter(r => rideMatches(r, next) &&
+        (area === 'all' || (r.region || 'denver') === area));
+    const summary = filtersByDetails(next) ? summarizeMatches(matches, next).text :
+      matches.length + (matches.length === 1 ? ' ride' : ' rides');
+    document.getElementById('filter-summary').textContent = summary + ' · 7 days · MT';
+  }
+  function commitFilters(filters, area, findDay) {
+    rideFilters = filters;
+    beforeReveal = null;
+    try { localStorage.setItem('rideFilters:v1', JSON.stringify(rideFilters)); } catch {}
+    setRegion(area, {findDay});
+  }
+  function applyFilters(clear) {
+    if (clear) { populateFilters({}); areaField.value = 'all'; }
+    filtersDialog.close();
+    commitFilters(readFilters(), areaField.value || 'all', true);
+  }
+  // Keep the chosen day when hiding incomplete results, even if none remain.
+  const strictButton = document.getElementById('list-strict');
+  strictButton.onclick = () => commitFilters({...rideFilters, unknown:!rideFilters.unknown}, regionFilter, false);
+  filterForm.addEventListener('input', previewFilters);
+  filterForm.addEventListener('change', previewFilters);
+  filterForm.addEventListener('submit', e => { e.preventDefault(); applyFilters(false); });
+  document.getElementById('filter-cancel').onclick = () => filtersDialog.close();
+  document.getElementById('filter-clear').onclick = () => applyFilters(true);
+  filtersOpen.onclick = editFilters;
+  feedHealth.onclick = () => healthDialog.showModal();
+  document.getElementById('health-close').onclick = () => healthDialog.close();
+  document.getElementById('refresh-now').onclick = () => { healthDialog.close(); refreshData(true); };
+
+  function checkedTime(stamp) {
+    const d = new Date(stamp);
+    if (!stamp || !Number.isFinite(+d)) return 'unknown';
+    return d.toLocaleString('en-US', { timeZone: 'America/Denver', month:'short', day:'numeric',
+      hour:'numeric', minute:'2-digit', timeZoneName:'short' });
+  }
+  function updateHealth() {
+    const sources = Array.isArray(feedStatus?.sources) ? feedStatus.sources.filter(s => s?.state) : [];
+    const issues = sources.filter(s => s.state === 'failed');
+    const stamp = feedStatus?.generated_at;
+    const age = Date.now() - Date.parse(stamp);
+    const warning = rideLoadFailed ? 'Ride feed unavailable' :
+      usingBackup ? 'Backup schedule' : !Number.isFinite(age) ? 'Last update unknown' :
+      age > 4 * 3600e3 ? 'Data may be outdated' :
+      issues.length ? issues.length + (issues.length === 1 ? ' source offline' : ' sources offline') : '';
+    const count = ridesByDate[selectedDate()]?.length || 0;
+    const label = count + (count === 1 ? ' ride' : ' rides');
+    const summary = warning || (listOnly ? 'Map offline' : 'Updated ' +
+      new Date(stamp).toLocaleTimeString('en-US',{timeZone:'America/Denver',hour:'numeric',minute:'2-digit'}) + ' MT');
+    feedHealth.textContent = label + ' · ' + summary;
+    feedHealth.classList.toggle('warning', !!warning);
+    document.getElementById('list-alert').textContent = warning ?
+      (issues.length && !rideLoadFailed && !usingBackup ? 'Some clubs could not be checked. ' : warning + '. ') + 'Confirm with the organizer.' : '';
+    document.getElementById('feed-description').textContent =
+      (listOnly ? 'Map unavailable. The list still works. ' : '') +
+      (rideLoadFailed ? 'Refresh failed. ' : usingBackup ? 'Using a backup. ' : '') +
+      'Schedule updated ' + checkedTime(stamp) + '. ' +
+      (issues.length ? 'Unverified rides may have changed. Confirm with the organizer.' :
+       sources.length ? 'No club outages reported.' : 'Individual club checks unavailable.');
+    const list = document.getElementById('feed-issues');
+    list.replaceChildren();
+    const rank = {failed:0, ok:1, empty:2, disabled:3};
+    for (const source of sources.sort((a,b) => (rank[a.state] ?? 1) - (rank[b.state] ?? 1))) {
+      const row = document.createElement('li');
+      const name = document.createElement('strong');
+      name.textContent = source.club + ' · ' + source.provider;
+      const detail = document.createElement('div');
+      const state = source.state === 'failed' ? 'Offline · ' + (Number(source.retained) || 0) + ' retained' :
+          source.state === 'empty' ? 'No events' : source.state === 'disabled' ? 'Disabled' :
+          (Number(source.count) || 0) + ' listed';
+      detail.textContent = state + (source.state === 'disabled' ? '' : ' · last success ' + checkedTime(source.last_success));
+      row.append(name, detail);
+      list.append(row);
+    }
+    const labels = activeLabels();
+    filtersOpen.textContent = labels.length ? 'Filters · ' + labels.length : 'Filters';
+    filtersOpen.classList.toggle('active', !!labels.length);
+    const applied = document.getElementById('applied');
+    applied.replaceChildren();
+    if (labels.length) {
+      for (const label of labels) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.textContent = label;
+        chip.onclick = editFilters;
+        applied.append(chip);
+      }
+    } else {
+      applied.textContent = 'All areas · MT';
+    }
+    updateSaved();
+  }
 
   // Groups rides by date, keeping only rides in the selected area.
   // Rides without a region (older data) are treated as Denver rides.
   function groupRides(rides) {
     const byDate = {};
     for (const ride of rides) {
+      if (!rideMatches(ride, rideFilters)) continue;
       if (regionFilter !== 'all' && (ride.region || 'denver') !== regionFilter) continue;
       const date = ride.date.split(" ")[0]; // Extract YYYY-MM-DD
       (byDate[date] ||= []).push(ride);
@@ -1432,57 +1746,86 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     return byDate;
   }
 
-  // Loads initial rides data concurrently and plots them once map is ready
-  //console.time('[PERF] app start → club_rides.json ready'); // Debugging performance
-  const ridesReady = (async () => {
-    const res = await fetchData('club_rides.json', { cache: 'no-cache' }); // Same URL as the <link rel="preload"> in <head>, so the browser reuses that download. 'no-cache' = check with the server before reusing a saved copy. Refresh interval is 5 min.
-    const rides = await res.json();
-    saveSnapshot('club_rides.json', rides); // Store a snapshot of the data for future change detection
-    //console.timeEnd('[PERF] app start → club_rides.json ready'); // Debugging performance
-    setProgress(50, 'Loading races…');          // Progress bar. Milestone 2: ride data ready
-
-    // Group rides by date (YYYY-MM-DD), keeping only the selected area
-    allRides = rides;
-    ridesByDate = groupRides(rides);
-  })();
-
-  // Flat list of all races from races.json, used by the Races page to show 2 months of events.
-  let allRaces = [];
-
-  const racesReady = (async () => {
-    const res = await fetchData('races.json', { cache: 'no-cache' }); // See club_rides.json above
-    allRaces = await res.json();
-    saveSnapshot('races.json', allRaces);  // Store a snapshot of the data for future change detection
-    setProgress(75, 'Preparing map…');          // Progress bar. Milestone 3: race data ready
-
-    // Group races by date (YYYY-MM-DD). A multi-day race is indexed under each of its dates.
-    for (const race of allRaces) {
-      const dates = Array.isArray(race.date) ? race.date : [race.date];
-      for (const d of dates) {
-        const iso = formatLocalDate(parseLocalDate(d));
-
-        if (!racesByDate[iso]) racesByDate[iso] = [];
-        racesByDate[iso].push(race);
+  // A ride file and its status must be from the same publication. Snapshot timestamps
+  // come from the builder, never the device clock or a different mirror.
+  let usingBackup = false;
+  let feedRows = [];
+  let scheduleSnapshot;
+  let refreshInProgress = false;
+  let calendarAnchorDate = denverToday();
+  let checkedAt = 0;
+  const MIN_REFRESH_INTERVAL = 5 * 60 * 1000;
+  async function readSnapshot() {
+    let unpaired;
+    for (const base of DATA_SOURCES) {
+      const [rides, status] = await Promise.all([
+        readAt(base, 'club_rides.json'), readAt(base, 'status.json')
+      ]);
+      if (!validRideList(rides?.data)) continue;
+      const meta = status?.data;
+      if (!Number.isFinite(Date.parse(meta?.generated_at))) {
+        unpaired ||= {rows:rides.data, status:null, backup:true};
+        continue;
       }
+      if (meta.rides_sha256) {
+        if (!globalThis.crypto?.subtle || !rides.bytes) {
+          unpaired ||= {rows:rides.data, status:null, backup:true};
+          continue;
+        }
+        const hash = await crypto.subtle.digest('SHA-256', rides.bytes);
+        const digest = Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('');
+        if (digest !== meta.rides_sha256) continue;
+      }
+      if (Date.parse(meta.generated_at) < Date.parse(feedStatus?.generated_at)) continue;
+      return {rows:rides.data, status:meta, backup:base !== DATA_SOURCES[0]};
     }
-  })();
-
-  // Load weather from weather.json
-  const ENABLE_WEATHER = true; // Flag to enable/disable weather widget
-
-  // Weather grouped by date: { "YYYY-MM-DD": [ {time, temperature_F, description, symbol}, ... ] }
+    // Never replace a checked list with an undated fallback on refresh.
+    return feedStatus ? null : unpaired;
+  }
+  async function syncSchedule() {
+    let snapshot;
+    try { snapshot = await readSnapshot(); } catch {}
+    rideLoadFailed = !snapshot;
+    if (!snapshot) return false;
+    // Rendering adds callbacks and display offsets to visible records, so keep
+    // a pristine comparison separate from view state.
+    const serialized = JSON.stringify(snapshot.rows);
+    const changed = serialized !== scheduleSnapshot;
+    if (changed) {
+      detailedWeather = null;
+      scheduleSnapshot = serialized;
+      feedRows = snapshot.rows;
+    }
+    feedStatus = snapshot.status;
+    usingBackup = snapshot.backup;
+    checkedAt = Date.now();
+    return changed;
+  }
+  function indexRaces(rows) {
+    if (!Array.isArray(rows)) return false;
+    const byDay = {};
+    for (const race of rows) {
+      const days = Array.isArray(race?.date) ? race.date : [race?.date];
+      if (!days.length || !days.every(day => /^\d{4}-\d\d-\d\d$/.test(day)) || typeof race?.name !== 'string') return false;
+      for (const day of days) (byDay[day] ||= []).push(race);
+    }
+    const changed = JSON.stringify(allRaces) !== JSON.stringify(rows);
+    allRaces = rows;
+    racesByDate = byDay;
+    return changed;
+  }
+  let allRaces = [];
   let weatherByDate = {};
-
-  const weatherReady = (async () => {
-    if (!ENABLE_WEATHER) return;
-    try {
-      const res = await fetchData('weather.json', { cache: 'no-cache' }); // See club_rides.json above
-      weatherByDate = await res.json();
-      saveSnapshot('weather.json', weatherByDate);  // Store a snapshot of the data for future change detection
-    } catch {
-      weatherByDate = {}; // Missing/broken file. updateWeather() will just hide the widget
-    }
-  })();
+  const ENABLE_WEATHER = true;
+  async function syncExtras() {
+    const generation = feedStatus;
+    const [races, weather, detail] = await Promise.all(['races.json','weather.json','detailed_weather.json']
+      .map(file => readAt(usingBackup ? DATA_SOURCES[1] : DATA_SOURCES[0], file)));
+    if (generation !== feedStatus) return false;
+    weatherByDate = weather?.data || {};
+    applyDetailedWeather(detail?.data);
+    return indexRaces(races?.data);
+  }
 
   // Renders the forecast for a given "YYYY-MM-DD" date into the weather widget.
   // Called once generateCalendar() picks the initial day, and again whenever
@@ -1494,230 +1837,148 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     const entries = weatherByDate[isoDate];
 
     // No data available? Just hide the widget.
-    if (!entries) {
+    if (!Array.isArray(entries) || !entries.length) {
       widget.style.display = 'none';
       return;
     }
 
     // Render each time slot (e.g. "9 AM", "4 PM") on its own line, separated by a divider.
     widget.style.display = '';
-    widget.innerHTML = entries.map(e => {
+    widget.innerHTML = '<strong>Denver</strong>' + entries.filter(e => Number.isFinite(e?.temperature_F)).map(e => {
       const temp = metricUnits // Output in Celsius or Fahrenheit
         ? Math.round((e.temperature_F - 32) * 5 / 9) + '°C' // From °F to °C. No decimal positions
         : e.temperature_F + '°F';
-      return `<div><span style="color:#888;">${e.time}</span><br>${e.symbol} <span style="color:#007bff; font-weight:bold;">${temp}</span></div>`;
+      return `<div><span style="color:#888;">${esc(e.time)}</span><br>${esc(e.symbol)} <span style="color:#007bff; font-weight:bold;">${temp}</span></div>`;
     }).join('<hr style="border:none; border-top:1px solid #eee; margin:3px 0;">');
   }
 
   // Flag to enable/disable the detailed weather action in the ride card
   const ENABLE_DETAILED_WEATHER = true;
 
-  // Set of "<ride_title>|<date>" keys whose detailed forecast has status "available"
-  let detailedWeatherKeys = new Set();
-
-  // Rebuilds the keys from detailed_weather.json data and refreshes the open ride card, if any.
-  function applyDetailedWeather(data) {
-    detailedWeatherKeys = new Set();
-    for (const r of data.rides || []) {
-      if (r.status === 'available') detailedWeatherKeys.add(r.ride_title + '|' + r.date);
+  let detailedWeather = null;
+  // Older publications have no ride ID. Only match those without ambiguity
+  // on either side, never between two variants of the same club event.
+  function forecastFor(ride, data = detailedWeather, rides = allRides) {
+    if (!ride?.id || !hasRoute(ride) || !Array.isArray(data?.rides)) return null;
+    const rows = data.rides.filter(row => row?.club_name === ride.club_name &&
+      row.ride_title === ride.title && row.date === ride.date);
+    const exact = rows.filter(row => row.ride_id === ride.id);
+    let row = exact.length === 1 ? exact[0] : null;
+    if (!row && rows.length === 1 && rows[0].ride_id == null) {
+      const variants = rides.filter(r => r.club_name === ride.club_name &&
+        r.title === ride.title && r.date === ride.date);
+      if (variants.length === 1 && variants[0].id === ride.id) row = rows[0];
     }
+    return row?.status === 'available' && Array.isArray(row.samples) && row.samples.length ? row : null;
+  }
+  function applyDetailedWeather(data) {
+    detailedWeather = data;
     if (selectedRide) updateSheetWeather(selectedRide);
   }
 
-  (async () => {
-    if (!ENABLE_DETAILED_WEATHER) return;
-    try {
-      const res = await fetchData('detailed_weather.json', { cache: 'no-cache' }); // See club_rides.json above
-      const data = await res.json();
-      saveSnapshot('detailed_weather.json', data);  // Store a snapshot of the data for future change detection
-      applyDetailedWeather(data);
-    } catch {
-      detailedWeatherKeys = new Set(); // Missing/broken file. The "Weather" button just stays hidden
-    }
-  })();
-
-  // Wait for the map style, ride data, race data and weather data before rendering.
-  // Whichever finishes last triggers generateCalendar().
-  // Uses 'style.load' instead of 'load': 'load' only fires once. If the primary style fails
-  // and we swap to the fallback style, 'load' would never fire and the app would stay stuck.
-  // 'style.load' fires for every style change.
-  //console.time('[PERF] app start → map ready'); // Debugging performance
-  let mapReady = false;
-  map.on('style.load', () => {
-    if (mapReady) return; // Only run the readiness sequence once
-    mapReady = true;
-    //console.timeEnd('[PERF] app start → map ready'); // Debugging performance
-    setProgress(90, 'Almost there…');           // Progress bar. Milestone 4: map style loaded
-    Promise.all([ridesReady, racesReady, weatherReady]).then(() => { // Wait for all to finish
-      generateCalendar();
-      hideLoadingOverlay();                     // Progress bar. Milestone 5: all done — fade out overlay
-      map.once('idle', refreshInfoPageData);    // Map fully rendered: now preload the club list for the "More" page
-    });
+  // A valid style does not guarantee working tiles. Three errors during one
+  // five-second burst drop to the same usable list as a missing map library.
+  let mapBroken = false;
+  let recentErrors = [];
+  function mapFailed() {
+    mapBroken = true;
+    if (listOnly || !selectedDate()) return;
+    listOnly = true;
+    restoreAllRoutes = null;
+    document.body.classList.add('list-only');
+    updateHealth();
+    renderList();
+    if (!selectedRide) listPanel.classList.add('open');
+  }
+  map?.on('error', e => {
+    if (mapBroken || !(e.tile || e.sourceId || e.source?.type === 'raster' || e.source?.type === 'vector')) return;
+    const now = Date.now();
+    recentErrors = recentErrors.filter(t => now - t <= 5000);
+    recentErrors.push(now);
+    if (recentErrors.length >= 3) mapFailed();
+  });
+  map?.on('webglcontextlost', mapFailed);
+  const styleReady = new Promise(resolve => {
+    if (!map) return resolve(false);
+    const timeout = setTimeout(() => resolve(false), 7500);
+    map.once('style.load', () => { clearTimeout(timeout); resolve(true); });
   });
 
-  // -------------------------------
-  // Old data in long-lived sessions (smart refresh on visibility restore)
-  // -------------------------------
-  // We re-request each JSON file with cache: 'no-cache', so the browser revalidates with the server
-  // (a cheap "304 Not Modified" when nothing changed) and then compare the content against the snapshot
-  // of what's currently displayed. GitHub's raw host sends no Last-Modified, so comparing the content
-  // is the only reliable way to detect a change.
-
-  let calendarAnchorDate = formatLocalDate(new Date()); // The date on which the calendar was last generated
-  let refreshInProgress  = false; // Prevents overlapping background refreshes
-
-  // Files kept fresh. snapshot = JSON string of the data currently displayed (null = unknown).
-  // checkedAt = last successful check.
-  const refreshFiles = [
-    'club_rides.json',
-    'races.json',
-    ...(ENABLE_WEATHER ? ['weather.json'] : []),
-    ...(ENABLE_DETAILED_WEATHER ? ['detailed_weather.json'] : [])
-  ].map(name => ({ name, snapshot: null, checkedAt: Date.now() }));
-
-  // Saves a text copy (snapshot) of the data currently displayed. On a refresh, the freshly fetched data
-  // is compared against it: identical → "Up to date", different → apply it and show "Updated".
-  function saveSnapshot(fileName, data) {
-    const file = refreshFiles.find(f => f.name === fileName);
-    if (file) file.snapshot = JSON.stringify(data);
-  }
-
-  // Minimum time between checks.
-  // Prevents excessive network calls when users rapidly switch tabs/apps.
-  // Also used to refresh the club list on the "More" page.
-  const MIN_REFRESH_INTERVAL = 5 * 60 * 1000; // 5 minutes in ms
-
-  // Fetches a JSON file, revalidating with the server. Returns null if it could not be fetched.
-  async function fetchJson(fileName) {
-    try {
-      const res = await fetchData(fileName, { cache: 'no-cache' });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch {
-      return null; // No network / server unreachable / invalid JSON
+  // Rebuild every view from the very same in-window rows. Restore an open
+  // ride by ID even if it has moved dates, but never keep a removed ride open.
+  function reconcile(changed = false) {
+    const today = denverToday();
+    const next = eligibleRides(feedRows);
+    const dayChanged = calendarAnchorDate !== today;
+    const scheduleChanged = changed || next.length !== allRides.length || dayChanged;
+    if (scheduleChanged) {
+      const id = selectedRide?.id;
+      const oldDate = selectedDate();
+      const showList = listPanel.classList.contains('open') || returnToList;
+      allRides = next;
+      ridesByDate = groupRides(allRides);
+      calendarAnchorDate = today;
+      const moved = id && allRides.find(r => r.id === id);
+      if (selectedRide) closeSheet();
+      document.getElementById('calendar').innerHTML = '';
+      generateCalendar(moved ? 'ride=' + encodeURIComponent(id) :
+        oldDate && oldDate >= today ? 'day=' + oldDate : '');
+      if (!moved && id) showRefreshToast('This ride is no longer listed', 'error');
+      if (showList && !selectedRide) { renderList(); listPanel.classList.add('open'); }
+      if (showList && selectedRide) returnToList = true;
+      if (savedDialog.open) renderSaved();
+    } else {
+      updateHealth();
+      if (listPanel.classList.contains('open')) renderList();
+      if (selectedRide) updateSheetWeather(selectedRide);
     }
+    if (selectedDate()) updateWeather(selectedDate());
   }
-
-  // Listen for when the tab/app becomes visible again
-  // This is especially important for PWA/mobile users who background the app
-  // The map stays visible during the check; progress is reported through the refresh toast.
-  document.addEventListener('visibilitychange', async () => {
-    if (document.visibilityState !== 'visible') return; // We only refresh when the user returns, not when they leave
-    syncMapSizeAfterReturn();
-    if (refreshInProgress) return;
-
-    const now        = Date.now();
-    const todayDate  = formatLocalDate(new Date());
-    const dayChanged = todayDate !== calendarAnchorDate; // If the calendar was built on a previous day, rebuild it now regardless of the MIN_REFRESH_INTERVAL. The day has rolled over!
-
-    // Debounce: skip (silently) if every file was checked very recently (≤5 min) and the day hasn't rolled over.
-    // A day rollover makes all files due, since the forecast moves with the date.
-    const due = refreshFiles.filter(f => dayChanged || now - f.checkedAt >= MIN_REFRESH_INTERVAL);
-    if (!due.length) return;
-
+  async function refreshData(force = false) {
+    if (refreshInProgress || !selectedDate()) return;
+    if (calendarAnchorDate !== denverToday() || eligibleRides(feedRows).length !== allRides.length) reconcile();
+    if (!force && !rideLoadFailed && !usingBackup && Date.now() - checkedAt < MIN_REFRESH_INTERVAL) return;
     refreshInProgress = true;
-    showRefreshToast('Checking for updates…', 'checking');
-
+    if (force) showRefreshToast('Checking for updates…', 'checking');
     try {
-      // Check only the files that passed the debounce window
-      const results = await Promise.all(due.map(f => fetchJson(f.name)));
-
-      // Update check timestamps only for files that were fetched, so failures are retried next time
-      const checkedAt = Date.now();
-      due.forEach((f, i) => { if (results[i] !== null) f.checkedAt = checkedAt; });
-
-      const checkFailed = results.includes(null);
-
-      // Rebuild calendar if the day rolled over (always, regardless of data)
-      if (dayChanged) {
-        calendarAnchorDate = todayDate;
-        document.getElementById('calendar').innerHTML = ''; // Clear old day columns
-        generateCalendar();
-        // console.log('Day changed, calendar rebuilt.'); // Testing
+      const changed = await syncSchedule();
+      reconcile(changed);
+      if (!rideLoadFailed) {
+        const racesChanged = await syncExtras();
+        reconcile(racesChanged);
       }
-
-      // Only apply files whose content differs from what is displayed
-      const downloaded = {};
-      const changedFiles = [];
-      due.forEach((f, i) => {
-        if (results[i] === null) return;
-        const newSnapshot = JSON.stringify(results[i]);
-        if (newSnapshot === f.snapshot) return;
-        changedFiles.push({ file: f, newSnapshot });
-        downloaded[f.name] = results[i];
-      });
-
-      // Nothing changed
-      if (!changedFiles.length) {
-        if (checkFailed) showRefreshToast('Could not check for updates', 'error');
-        else showRefreshToast('✓ Up to date', 'success');
-        return;
-      }
-
-      const rides           = downloaded['club_rides.json'];
-      const races           = downloaded['races.json'];
-      const weather         = downloaded['weather.json'];
-      const detailedWeather = downloaded['detailed_weather.json'];
-
-      // ── Update rides ──────────────────────────────────────────────────────
-      const ridesChanged = !!rides;
-      if (rides) { // Rebuild ridesByDate with fresh data
-        allRides = rides;
-        ridesByDate = groupRides(rides);
-      }
-
-      // ── Update races ──────────────────────────────────────────────────────
-      if (races) {
-        const newRacesByDate = {};
-        races.forEach(race => {
-          const dates = Array.isArray(race.date) ? race.date : [race.date];
-          dates.forEach(date => {
-            const iso = formatLocalDate(parseLocalDate(date));  // normalize to YYYY-MM-DD, same as rides
-            if (!newRacesByDate[iso]) newRacesByDate[iso] = [];
-            newRacesByDate[iso].push(race);
-          });
-        });
-        racesByDate = newRacesByDate;
-        allRaces    = races;
-      }
-
-      // ── Refresh calendar day highlights ───────────────────────────────────
-      if (ridesChanged || races) { refreshDayColumns(); renderAreaBar(); }
-
-      // ── Re-render selected day only if rides content actually changed ─────
-      if (ridesChanged) {
-        const selected = document.querySelector('.day-column.selected');
-        if (selected?.dataset.date) {
-          if (map.isStyleLoaded()) {
-            loadRoutes(selected.dataset.date);
-          } else {
-            map.once('style.load', () => loadRoutes(selected.dataset.date));
-          }
-        }
-      }
-
-      // ── Update weather ────────────────────────────────────────────────────
-      if (weather) {
-        weatherByDate = weather;
-        const selected = document.querySelector('.day-column.selected');
-        if (selected?.dataset.date) updateWeather(selected.dataset.date);
-      }
-      if (detailedWeather) applyDetailedWeather(detailedWeather);
-
-      // Remember what is now displayed, so the next check compares against it
-      changedFiles.forEach(({ file, newSnapshot }) => { file.snapshot = newSnapshot; });
-
-      if (checkFailed) showRefreshToast('Updated, but some data could not be checked', 'error');
-      else showRefreshToast('✓ Updated', 'success');
-
-    } catch (error) {
-      // Keep existing data; the download is retried after the debounce window
-      console.warn('Background data refresh failed:', error);
-      showRefreshToast('Update failed. Showing existing data', 'error');
-
-    } finally {
-      refreshInProgress = false;
+      if (force) showRefreshToast(rideLoadFailed ? 'Schedule unavailable' :
+        usingBackup ? 'Using backup schedule' : 'Schedule checked', rideLoadFailed || usingBackup ? 'error' : 'success');
+    } finally { refreshInProgress = false; }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { pruneSaved(); syncMapSizeAfterReturn(); refreshData(); }
+  });
+  window.addEventListener('online', () => refreshData(true));
+  // An open tab must also age out rides without a network request.
+  window.setInterval?.(() => {
+    pruneSaved();
+    if (document.visibilityState === 'visible' && selectedDate()) {
+      if (Date.now() - checkedAt >= MIN_REFRESH_INTERVAL) refreshData();
+      else if (calendarAnchorDate !== denverToday() || eligibleRides(feedRows).length !== allRides.length) reconcile();
     }
+  }, 30000);
+  Promise.all([styleReady, syncSchedule()]).then(([ready]) => {
+    listOnly = !ready || mapBroken;
+    document.body.classList.toggle('list-only', listOnly);
+    allRides = eligibleRides(feedRows);
+    ridesByDate = groupRides(allRides);
+    generateCalendar();
+    if (!selectedRide && (listOnly || innerWidth <= 600)) {
+      renderList();
+      listPanel.classList.add('open');
+    }
+    hideLoadingOverlay();
+    if (!listOnly) map.once('idle', refreshInfoPageData);
+    syncExtras().then(racesChanged => {
+      if (racesChanged) reconcile(true);
+      else if (selectedDate()) updateWeather(selectedDate());
+    });
   });
 
   // -------------------------------
@@ -1774,12 +2035,13 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   const areaBar   = document.getElementById('area-bar');
   const listPanel = document.getElementById('list-panel');
   const selectedDate = () => document.querySelector('.day-column.selected')?.dataset.date || null;
-  const sortedRides  = date => [...(ridesByDate[date] || [])].sort((a, b) => a.date.localeCompare(b.date) || a.club_name.localeCompare(b.club_name));
+  const sortedRides  = date => [...(ridesByDate[date] || [])].sort((a, b) => rideInstant(a) - rideInstant(b) || a.club_name.localeCompare(b.club_name));
 
   // Marks which days have rides/races and shows the ride count on each day.
   function refreshDayColumns() {
     document.querySelectorAll('.day-column').forEach(col => {
       const date  = col.dataset.date;
+      col.setAttribute('aria-pressed', col.classList.contains('selected'));
       const count = ridesByDate[date]?.length || 0;
       col.classList.toggle('ride-day', count > 0 || (racesByDate[date]?.length || 0) > 0);
       let badge = col.querySelector('.day-count');
@@ -1798,7 +2060,8 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   const REGION_SHORT = { foco: 'FoCo', mountains: 'Mtns' };
   function renderAreaBar() {
     const date = selectedDate();
-    const dayRides = allRides.filter(r => r.date.split(' ')[0] === date);
+    updateHealth();
+    const dayRides = allRides.filter(r => r.date.split(' ')[0] === date && rideMatches(r, rideFilters));
     areaBar.innerHTML = '';
     const seg = document.createElement('div');
     seg.id = 'area-seg';
@@ -1826,27 +2089,30 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     seg.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
-  function setRegion(key, { reload = true } = {}) {
+  function setRegion(key, {findDay = false} = {}) {
+    const selectedId = selectedRide?.id;
+    if (selectedRide) closeSheet();
     regionFilter = key;
     try { localStorage.setItem('regionFilter', regionFilter); } catch {}
     ridesByDate = groupRides(allRides);
     refreshDayColumns();
-    const date = selectedDate();
-    if (reload && date) {
-      loadRoutes(date);
-      // Nothing to fit the map to on this day: show the selected area instead
-      if (!(ridesByDate[date]?.length) && !(racesByDate[date]?.length)) {
+    let date = selectedDate();
+    if (findDay && !ridesByDate[date]?.length) date = Object.keys(ridesByDate).sort()[0] || date;
+    if (date) {
+      selectDay(date);
+      const current = selectedId && ridesByDate[date]?.find(r => r.id === selectedId);
+      if (current) showRide(current);
+      if (!listOnly && !ridesByDate[date]?.length && !racesByDate[date]?.length) {
         const view = REGION_VIEWS[regionFilter];
-        map.jumpTo({ center: [view.center[1], view.center[0]], zoom: view.zoom });
+        map.jumpTo({center:[view.center[1], view.center[0]], zoom:view.zoom});
       }
     }
-    renderAreaBar();
-    if (listPanel.classList.contains('open')) renderList();
   }
 
   // Zooms the map to one ride (its route, or its start pin when no route was posted).
   function focusRide(ride) {
-    if (ride.route?.length) {
+    if (listOnly) return;
+    if (hasRoute(ride)) {
       let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
       for (const pt of ride.route) { w = Math.min(w, pt[1]); e = Math.max(e, pt[1]); s = Math.min(s, pt[0]); n = Math.max(n, pt[0]); }
       const mapEl = document.getElementById('map');
@@ -1856,41 +2122,245 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     }
   }
 
+  const savedKey = 'denver-cc:saved:v1';
+  let memoryOnly = false;
+  function storageUnavailable() {
+    memoryOnly = true;
+    document.getElementById('saved-note').textContent = 'Storage unavailable. Changes last until this page closes.';
+  }
+  function persistSaved(records) {
+    if (memoryOnly) return;
+    try { localStorage.setItem(savedKey, JSON.stringify([...records])); }
+    catch { storageUnavailable(); }
+  }
+  function readSaved(fallback) {
+    if (memoryOnly) return fallback;
+    let serialized;
+    try { serialized = localStorage.getItem(savedKey); }
+    catch { storageUnavailable(); return fallback; }
+    if (serialized == null) return new Map();
+    let entries;
+    try { entries = JSON.parse(serialized); } catch { return fallback; }
+    if (!Array.isArray(entries)) return fallback;
+    const now = Date.now();
+    const current = new Map(entries.filter(pair => Array.isArray(pair) &&
+      typeof pair[0] === 'string' && typeof pair[1]?.date === 'string' &&
+      typeof pair[1]?.title === 'string' && Number.isFinite(pair[1].expires) && pair[1].expires > now));
+    if (current.size !== entries.length) persistSaved(current);
+    return current;
+  }
+  let saved = readSaved(new Map());
+  function pruneSaved() {
+    const now = Date.now();
+    if (![...saved.values()].some(r => r.expires <= now)) return;
+    for (const [id, record] of saved) if (record.expires <= now) saved.delete(id);
+    saved = readSaved(saved);
+    refreshSavedViews();
+  }
+  window.addEventListener('storage', event => {
+    if (memoryOnly || (event.key !== null && event.key !== savedKey)) return;
+    saved = readSaved(saved);
+    refreshSavedViews();
+  });
+  function changeSaved(id, record) {
+    // Re-read before each write so a change in another tab survives.
+    saved = readSaved(saved);
+    if (record) saved.set(id, record);
+    else saved.delete(id);
+    persistSaved(saved);
+    refreshSavedViews();
+  }
+  function refreshSavedViews() {
+    updateSaved();
+    if (listPanel.classList.contains('open')) renderList();
+    if (savedDialog.open) renderSaved();
+  }
+  function updateSaved() {
+    document.getElementById('saved-open').textContent = 'Saved' + (saved.size ? ' · ' + saved.size : '');
+    const on = !!selectedRide && saved.has(selectedRide.id);
+    document.getElementById('sheet-save').setAttribute('aria-pressed', on);
+    document.getElementById('save-label').textContent = on ? 'Saved' : 'Save';
+    if (selectedRide) document.getElementById('sheet-notice').textContent = changesFor(selectedRide) ||
+      (selectedRide.unverified ? 'Check with the organizer before leaving.' : '');
+  }
+  function changesFor(ride) {
+    const prior = saved.get(ride.id);
+    if (!prior) return '';
+    const changes = [];
+    if (prior.date !== ride.date) changes.push('Moved from ' + rideWhen(prior) + ' MT');
+    if (prior.start !== ride.starting_location.slice(0, 2).join(',')) changes.push('Meetup changed');
+    if (!ride.unverified && prior.route !== routeKey(ride)) changes.push('Route changed');
+    return changes.join(' · ');
+  }
+  function routeKey(ride) {
+    return hasRoute(ride) ? [ride.route_id, ride.dist_mi, ride.elev_gain_ft].join('/') : '';
+  }
+  function toggleSaved(ride) {
+    changeSaved(ride.id, saved.has(ride.id) ? null :
+      {date:ride.date, title:ride.title, start:ride.starting_location.slice(0, 2).join(','),
+      route:routeKey(ride), expires:rideInstant(ride) + 7 * 86400000});
+  }
+  document.getElementById('sheet-save').onclick = () => { if (selectedRide) toggleSaved(selectedRide); };
+  document.getElementById('saved-open').onclick = () => { renderSaved(); savedDialog.showModal(); };
+  document.getElementById('saved-close').onclick = () => savedDialog.close();
+
+  function renderSaved() {
+    const body = document.getElementById('saved-body');
+    body.replaceChildren();
+    const known = new Map(allRides.map(r => [r.id, r]));
+    const date = id => (known.get(id) || saved.get(id)).date;
+    const ids = [...saved.keys()].sort((a,b) => date(a).localeCompare(date(b)));
+    if (!ids.length) body.textContent = 'Open a ride and tap Save to track it here.';
+    for (const id of ids) {
+      const ride = known.get(id);
+      const item = document.createElement('div');
+      item.className = 'saved-item';
+      const info = document.createElement(ride ? 'button' : 'div');
+      if (ride) {
+        info.textContent = [rideWhen(ride) + ' MT', ride.title, changesFor(ride),
+          ride.unverified ? 'Unverified' : ''].filter(Boolean).join(' · ');
+        info.onclick = () => {
+          savedDialog.close();
+          if (selectedRide) closeSheet();
+          reveal(ride);
+          selectDay(ride.date.slice(0, 10));
+          showRide(ride);
+        };
+      } else {
+        info.textContent = saved.get(id).title + ' · No current listing. Check with the club.';
+      }
+      const remove = document.createElement('button');
+      remove.textContent = 'Remove';
+      remove.setAttribute('aria-label', 'Remove ' + saved.get(id).title);
+      remove.onclick = () => changeSaved(id, null);
+      item.append(info, remove);
+      body.append(item);
+    }
+  }
+  // Saved rides and incoming links can be outside the currently filtered set.
+  // Only the temporary view is widened. Restore preferences when leaving it.
+  function reveal(ride) {
+    if (rideMatches(ride, rideFilters) && (regionFilter === 'all' || regionFilter === (ride.region || 'denver'))) return;
+    beforeReveal ||= {filters:rideFilters, area:regionFilter};
+    regionFilter = 'all';
+    populateFilters({});
+    rideFilters = readFilters();
+    ridesByDate = groupRides(allRides);
+  }
+  function restorePreferences() {
+    if (!beforeReveal) return;
+    regionFilter = beforeReveal.area;
+    rideFilters = beforeReveal.filters;
+    beforeReveal = null;
+    populateFilters(rideFilters);
+    ridesByDate = groupRides(allRides);
+    refreshDayColumns();
+  }
+  let returnToList = false;
+  function showRide(ride) {
+    if (listOnly || !ride._select) openSheet(ride);
+    else ride._select();
+    focusRide(ride);
+  }
+  function selectDay(date) {
+    const wasOpen = listPanel.classList.contains('open') || returnToList;
+    closeSheet();
+    document.querySelectorAll('.day-column').forEach(el => {
+      el.classList.toggle('selected', el.dataset.date === date);
+      el.setAttribute('aria-pressed', el.dataset.date === date);
+    });
+    setLink('day=' + date);
+    loadRoutes(date);
+    renderAreaBar();
+    updateWeather(date);
+    if (wasOpen && !listOnly) { renderList(); listPanel.classList.add('open'); }
+  }
   function renderList() {
     const date = selectedDate();
     const rides = sortedRides(date);
     const body = document.getElementById('list-body');
     const day = date ? parseLocalDate(date).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }) : '';
-    document.getElementById('list-title').textContent = `${day} · ${rides.length} ride${rides.length === 1 ? '' : 's'}`;
+    document.getElementById('list-title').textContent = day;
+    const byDetails = filtersByDetails(rideFilters);
+    document.getElementById('list-matches').hidden = !byDetails;
+    if (byDetails) {
+      const summary = summarizeMatches(rides, rideFilters);
+      document.getElementById('list-match-summary').textContent = summary.text;
+      strictButton.hidden = rideFilters.unknown && !summary.partial;
+      strictButton.textContent = rideFilters.unknown ? 'Matches only' : 'Include unknowns';
+    }
+    if (body.dataset.date !== date) body.scrollTop = 0;
+    body.dataset.date = date;
     body.innerHTML = '';
     if (!rides.length) {
-      body.innerHTML = `<div class="list-empty">No rides listed for this day${regionFilter === 'all' ? '' : ' in ' + esc(REGION_VIEWS[regionFilter].label)}. Try another day or area.</div>`;
+      const message = document.createElement('div');
+      message.className = 'list-empty';
+      message.textContent = rideLoadFailed ? 'Couldn’t check the schedule. Tap the update time to retry.' :
+        activeLabels().length ? 'No matches for this day.' :
+        feedHealth.classList.contains('warning') ? 'No rides confirmed on the available feeds.' : 'No rides listed for this day.';
+      const days = Object.keys(ridesByDate).sort();
+      const next = days.find(d => d > date) || days[0];
+      if (next) {
+        const jump = document.createElement('button');
+        jump.textContent = 'See ' + parseLocalDate(next).toLocaleDateString('en-US',{weekday:'long'}) + ' rides';
+        jump.onclick = () => selectDay(next);
+        message.append(jump);
+      }
+      if (activeLabels().length) {
+        const reset = document.createElement('button');
+        reset.textContent = 'Clear filters';
+        reset.onclick = () => applyFilters(true);
+        message.append(reset);
+      }
+      body.append(message);
       return;
     }
     for (const ride of rides) {
       const row = document.createElement('button');
       row.type = 'button';
       row.className = 'list-row';
+      row.setAttribute('aria-pressed', selectedRide?.id === ride.id);
       const stats = [
         ride.dist_mi != null ? formatDistance(ride.dist_mi) : '',
-        ride.elev_gain_ft != null ? formatElevation(ride.elev_gain_ft) : '',
-        ride.ride_type ? TYPE_LABELS[ride.ride_type] : '',
-        REGION_VIEWS[ride.region]?.label || '',
-        ride.has_route === false ? 'no route posted' : '',
+        ride.elev_gain_ft != null ? '↑ ' + formatElevation(ride.elev_gain_ft) : '',
+        TYPE_LABELS[ride.ride_type],
+        ride.pace_mph ? (metricUnits ? Math.round(ride.pace_mph * 1.609344) + ' km/h' : ride.pace_mph + ' mph') : '',
       ].filter(Boolean).join(' · ');
-      row.innerHTML = `<span class="list-dot" style="background:${esc(ride.color || '#007bff')}"></span>
-        <span class="list-time">${esc(formatTime12h(ride.date.split(' ')[1]))}</span>
-        <span class="list-main"><div class="list-club">${esc(ride.club_name)}</div><div class="list-title">${esc(ride.title)}</div><div class="list-sub">${esc(stats)}</div></span>`;
-      row.addEventListener('click', () => {
-        if (window.matchMedia('(max-width: 600px)').matches) closeList();
-        ride._select?.();
-        focusRide(ride);
-      });
+      const place = [REGION_VIEWS[ride.region]?.label, ride.start_name || ride.start_address].filter(Boolean).join(' · ');
+      const time = formatTime12h(ride.date.split(' ')[1]).split(' ');
+      row.innerHTML = '<span class="list-time">' + esc(time[0]) + '<small>' + esc(time[1]) + '</small></span>' +
+        '<span class="list-main"><span class="list-club">' + esc(ride.club_name) + '</span>' +
+        '<span class="list-title">' + esc(ride.title) + '</span><span class="list-sub">' + esc(stats) + '</span>' +
+        '<span class="list-place">' + esc(place) + '</span><span class="list-route">' +
+        (hasRoute(ride) ? 'Route posted' : 'Meetup pin only') + (ride.signup_url ? ' · ' + esc(ride.signup_label || 'Sign up') : '') +
+        (saved.has(ride.id) ? ' · Saved' : '') + '</span></span>';
+      const missing = missingFilters(ride, rideFilters);
+      if (missing?.length) {
+        const note = document.createElement('span');
+        note.className = 'missing-fields';
+        note.textContent = missingLabel(missing);
+        row.querySelector('.list-main').append(note);
+      }
+      const noteText = [changesFor(ride), ride.unverified ? 'Unverified · checked ' + checkedTime(ride.verified_at) : '']
+        .filter(Boolean).join(' · ');
+      if (noteText) {
+        const note = document.createElement('span');
+        note.className = 'unverified';
+        note.textContent = noteText;
+        row.querySelector('.list-main').append(note);
+      }
+      row.addEventListener('click', () => showRide(ride));
       body.appendChild(row);
     }
   }
-  function toggleList() { listPanel.classList.contains('open') ? closeList() : (renderList(), listPanel.classList.add('open'), closeMenuPanel()); }
-  function closeList()  { listPanel.classList.remove('open'); }
+  function toggleList() {
+    if (listPanel.classList.contains('open') && !listOnly) return closeList();
+    if (selectedRide) closeSheet();
+    renderList();
+    listPanel.classList.add('open');
+    closeMenuPanel();
+  }
+  function closeList() { listPanel.classList.remove('open'); }
   document.getElementById('list-close').addEventListener('click', closeList);
 
   // Link to the current view: a ride (#ride=<id>) or a day (#day=YYYY-MM-DD). No page reload, no history spam.
@@ -1917,55 +2387,125 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   // Add to calendar
   // -------------------------------
   // Calendar details for a ride. End time = start + distance/pace when both are known, else 2 hours.
-  const pad2 = n => String(n).padStart(2, '0');
-  const localStamp = d => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}T${pad2(d.getHours())}${pad2(d.getMinutes())}00`;
+  // A Denver civil date drives the strip even when the phone is in another zone.
+  // Lazy initialization also lets the boot-time calendar anchor call denverToday().
+  function denverWallTime(ms) {
+    denverWallTime.formatter ||= new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+    const p = Object.fromEntries(denverWallTime.formatter.formatToParts(ms).map(x => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`;
+  }
+  function denverToday(now = Date.now()) {
+    return denverWallTime(now).slice(0, 10);
+  }
+  function offsetInstant(stamp) {
+    // Date.parse without a zone would silently use the visitor's timezone.
+    return typeof stamp === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(stamp)
+      ? Date.parse(stamp) : NaN;
+  }
+  function rideInstant(ride) {
+    if (ride.starts_at != null) {
+      const ms = offsetInstant(ride.starts_at);
+      return Number.isFinite(ms) && denverWallTime(ms) === ride.date ? ms : NaN;
+    }
+    // Older snapshots have only Denver wall time. Round-trip both MDT and MST:
+    // reject the spring gap and choose the first occurrence in the fall overlap.
+    if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(ride.date)) return NaN;
+    for (const suffix of ['-06:00', '-07:00']) {
+      const ms = Date.parse(ride.date.replace(' ', 'T') + ':00' + suffix);
+      if (Number.isFinite(ms) && denverWallTime(ms) === ride.date) return ms;
+    }
+    return NaN;
+  }
+  function eligibleRides(rows, now = Date.now()) {
+    const today = denverToday(now);
+    // Advance seven calendar dates, not 168 elapsed hours at a DST change.
+    const end = new Date(Date.parse(today + 'T00:00:00Z') + 7 * 86400000).toISOString().slice(0, 10);
+    return rows.filter(r => {
+      if (!r || r.cancelled === true || r.canceled === true ||
+          /^cancell?ed$/i.test(r.status) || /\bcancell?ed\b/i.test(r.title)) return false;
+      // Also age out previously healthy schedules when an entire publication
+      // stops updating. Legacy snapshots have neither field.
+      if (r.unverified != null || r.verified_at != null) {
+        const age = now - offsetInstant(r.verified_at);
+        if (!(age >= 0 && age < 86400000)) return false;
+      }
+      return r.date >= today && r.date < end && rideInstant(r) > now;
+    });
+  }
+
+  function utcStamp(ms) {
+    return new Date(ms).toISOString().slice(0, 19).replace(/[-:]/g, '') + 'Z';
+  }
+  function calendarUrl(value) {
+    if (!/^https?:\/\//i.test(value) || /[\r\n]/.test(value)) return '';
+    try {
+      const url = new URL(value);
+      return url.username || url.password ? '' : url.href;
+    } catch { return ''; }
+  }
   function rideCalendarEvent(r) {
-    const [d, t] = r.date.split(' ');
-    const hours = (r.dist_mi && r.pace_mph) ? Math.max(1, r.dist_mi / r.pace_mph) : 2;
-    // Wall-clock arithmetic only: the ride's own date and time are Mountain time and are written out as such
-    const start = new Date(`${d}T${t}:00`);
-    const end   = new Date(start.getTime() + hours * 3600e3);
+    const hours = r.dist_mi > 0 && r.pace_mph > 0 ? Math.max(1, r.dist_mi / r.pace_mph) : 2;
+    const start = rideInstant(r);
     const stats = [r.dist_mi != null ? r.dist_mi + ' mi' : '', r.elev_gain_ft != null ? r.elev_gain_ft.toLocaleString('en-US') + ' ft climbing' : ''].filter(Boolean).join(', ');
+    const url = calendarUrl(r.url);
+    const signup = calendarUrl(r.signup_url);
     return {
-      uid:   `${r.id}@denver-group-rides`,
+      uid:   `${encodeURIComponent(r.id)}@denver-group-rides`,
       title: `${r.club_name}: ${r.title}`,
-      start: localStamp(start), end: localStamp(end), allDay: false,
+      start: utcStamp(start), end: utcStamp(start + hours * 3600e3), allDay: false,
       where: [r.start_name, r.start_address].filter(Boolean).join(', ') || `${r.starting_location[0]}, ${r.starting_location[1]}`,
-      geo:   r.starting_location,
-      url:   r.url || '',
-      details: [stats, r.signup_url ? `${r.signup_label || 'Sign up'}: ${r.signup_url}` : '',
-                'Confirm details on the organizer page: ' + (r.url || ''), 'Map: ' + rideLink(r)].filter(Boolean).join('\n'),
-      file:  r.title,
+      geo:   r.starting_location, url,
+      details: [r.unverified ? 'Unverified ride. Confirm with the organizer before leaving.' : '',
+                stats, 'End time is estimated.', signup ? `${r.signup_label || 'Sign up'}: ${signup}` : '',
+                url ? 'Confirm details on the organizer page: ' + url : '', 'Map: ' + rideLink(r)].filter(Boolean).join('\n'),
+      file: r.title,
     };
   }
-  // Calendar details for a race or event (all-day; multi-day events span their first to last date).
   function raceCalendarEvent(race) {
-    const dates = Array.isArray(race.date) ? race.date : [race.date];
-    const last  = parseLocalDate(dates.at(-1));
-    last.setDate(last.getDate() + 1); // all-day end dates are exclusive
-    const stamp = d => `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+    const dates = Array.isArray(race.date) ? [...race.date].sort() : [race.date];
+    const end = Date.parse(dates.at(-1) + 'T00:00:00Z') + 86400000; // exclusive all-day end
+    const registration = calendarUrl(race.reg_link), site = calendarUrl(race.url);
     return {
-      uid:   `race-${race.name.replace(/[^a-z0-9]+/gi, '-')}-${dates[0]}@denver-group-rides`,
-      title: race.name, start: stamp(parseLocalDate(dates[0])), end: stamp(last), allDay: true,
+      uid: `race-${race.name.replace(/[^a-z0-9]+/gi, '-')}-${dates[0]}@denver-group-rides`,
+      title: race.name, start: dates[0].replace(/-/g, ''), end: utcStamp(end).slice(0, 8), allDay: true,
       where: race.location ? race.location + ', CO' : '', geo: [Number(race.latitude), Number(race.longitude)],
-      url:   race.reg_link || race.url || '',
-      details: [(Array.isArray(race.type) ? race.type.join(', ') : race.type) || '', race.reg_link ? 'Register: ' + race.reg_link : '', race.url ? 'Event site: ' + race.url : ''].filter(Boolean).join('\n'),
-      file:  race.name,
+      url: registration || site,
+      details: [(Array.isArray(race.type) ? race.type.join(', ') : race.type) || '', registration ? 'Register: ' + registration : '', site ? 'Event site: ' + site : ''].filter(Boolean).join('\n'),
+      file: race.name,
     };
   }
-  function downloadIcs(ev) {
-    const escIcs = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  function calendarText(ev) {
+    const escIcs = v => String(v ?? '').replace(/\\/g, '\\\\').replace(/\r\n?|\n/g, '\\n').replace(/([,;])/g, '\\$1');
+    // Fold at 75 UTF-8 octets, including the continuation space. Keep code points intact.
+    const encoder = new TextEncoder();
+    const fold = line => {
+      let bytes = 0, out = '';
+      for (const ch of line) {
+        const size = encoder.encode(ch).length;
+        if (bytes + size > 75) { out += '\r\n '; bytes = 1; }
+        out += ch;
+        bytes += size;
+      }
+      return out;
+    };
+    // UTC instants disambiguate both occurrences of 1:30 on the fall-back day
+    // and avoid needing a separate VTIMEZONE definition for importing clients.
     const when = ev.allDay
       ? [`DTSTART;VALUE=DATE:${ev.start}`, `DTEND;VALUE=DATE:${ev.end}`]
-      : [`DTSTART;TZID=America/Denver:${ev.start}`, `DTEND;TZID=America/Denver:${ev.end}`];
-    const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Denver Group Rides//EN', 'BEGIN:VEVENT',
-      `UID:${ev.uid}`, `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, ...when,
+      : [`DTSTART:${ev.start}`, `DTEND:${ev.end}`];
+    return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Denver Group Rides//EN', 'BEGIN:VEVENT',
+      `UID:${escIcs(ev.uid)}`, `DTSTAMP:${utcStamp(Date.now())}`, ...when,
       `SUMMARY:${escIcs(ev.title)}`, ev.where ? `LOCATION:${escIcs(ev.where)}` : '',
-      (ev.geo && isFinite(ev.geo[0]) && isFinite(ev.geo[1])) ? `GEO:${ev.geo[0]};${ev.geo[1]}` : '',
-      `DESCRIPTION:${escIcs(ev.details)}`, /^https?:/i.test(ev.url) ? `URL:${ev.url}` : '',
-      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).join('\r\n');
+      ev.geo && Number.isFinite(ev.geo[0]) && Number.isFinite(ev.geo[1]) ? `GEO:${ev.geo[0]};${ev.geo[1]}` : '',
+      `DESCRIPTION:${escIcs(ev.details)}`, ev.url ? `URL:${ev.url}` : '',
+      'END:VEVENT', 'END:VCALENDAR'].filter(Boolean).map(fold).join('\r\n') + '\r\n';
+  }
+  function downloadIcs(ev) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
+    a.href = URL.createObjectURL(new Blob([calendarText(ev)], { type: 'text/calendar;charset=utf-8' }));
     a.download = (ev.file.replace(/[^a-z0-9]+/gi, '_').slice(0, 50) || 'event') + '.ics';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
@@ -2005,9 +2545,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   function renderSheetDetails(ride) {
     const where = document.getElementById('sheet-where');
     const place = [ride.start_name, ride.start_address].filter(Boolean).join(' · ');
-    where.textContent = place ? '📍 ' + place : '';
-    where.style.display = place ? '' : 'none';
-
+    where.textContent = 'Meet at ' + (place || ride.starting_location.slice(0, 2).map(n => n.toFixed(5)).join(', '));
     const desc = document.getElementById('sheet-desc');
     desc.classList.remove('expanded');
     desc.textContent = ride.description || '';
@@ -2021,7 +2559,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   // Elevation profile from the route's own altitude points (meters), drawn against distance along the route.
   function renderProfile(ride) {
     const wrap = document.getElementById('sheet-profile-wrap');
-    const pts = (ride.route || []).filter(p => p[2] != null);
+    const pts = (hasRoute(ride) ? ride.route : []).filter(p => p[2] != null);
     if (pts.length < 20) { wrap.hidden = true; return; }
     let lo = Infinity, hi = -Infinity, dist = 0;
     const xs = [0];
@@ -2043,17 +2581,17 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
 
   document.getElementById('sheet-close').addEventListener('click', closeSheet);
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && sheet.classList.contains('open')) closeSheet();
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]') && sheet.classList.contains('open')) closeSheet();
   });
 
-  // Swipe down anywhere on the card to close.
+  // A downward pull from the top dismisses the card, ordinary scrolling does not.
   let touchStartY = 0;
   sheet.addEventListener("touchstart", (e) => {
-    touchStartY = e.touches[0].clientY;
+    touchStartY = document.getElementById('sheet-body').scrollTop > 0 ? null : e.touches[0].clientY;
   }, { passive: true });
   sheet.addEventListener("touchend", (e) => {
     const swipeDistance = e.changedTouches[0].clientY - touchStartY;
-    if (swipeDistance > 60) closeSheet(); // 60px downward swipe closes the sheet. Tune the 60 to make it more or less sensitive
+    if (touchStartY != null && swipeDistance > 60) closeSheet(); // 60px downward swipe closes the sheet. Tune the 60 to make it more or less sensitive
   }, { passive: true });
 
   // Opening/closing the card can make the browser toolbar move. Re-sync the map once the animation settles.
@@ -2064,6 +2602,13 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   // Populates the shared ride card.
   function openSheet(ride) {
     selectedRide = ride;
+    if (innerWidth < 850 || listOnly) {
+      returnToList = listPanel.classList.contains('open');
+      closeList();
+    }
+    else if (listPanel.classList.contains('open')) renderList();
+    updateSaved();
+    document.getElementById('sheet-body').scrollTop = 0;
     if (activePopup) { activePopup.remove(); activePopup = null; }
     sheetBar.style.background  = ride.color || "#007bff";
     sheetClub.textContent      = ride.club_name;
@@ -2075,7 +2620,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     if (ride.id) setLink('ride=' + encodeURIComponent(ride.id));
 
     // Wire up the source button
-    sheetBtn.textContent = SOURCE_ACTIONS[ride.source] || `Event page: ${ride.source}`;
+    sheetBtn.textContent = SOURCE_ACTIONS[ride.source] || 'Organizer page';
     setCalOptions(false);
     const signupBtn = document.getElementById('sheet-signup-btn');
     if (ride.signup_url && /^https?:\/\//i.test(ride.signup_url)) {
@@ -2086,7 +2631,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
       signupBtn.hidden = true;
       signupBtn.removeAttribute('href');
     }
-    if (ride.url) { sheetBtn.href = ride.url; sheetBtn.classList.remove("no-url"); }
+    if (/^https?:\/\//i.test(ride.url || '')) { sheetBtn.href = ride.url; sheetBtn.classList.remove("no-url"); }
     else          { sheetBtn.removeAttribute("href"); sheetBtn.classList.add("no-url"); }
 
     sheet.inert = false;
@@ -2107,54 +2652,40 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
       sheetMeta.appendChild(b);
     };
 
-    addBadge(formatTime12h(ride.date.split(" ")[1]));
+    addBadge(rideWhen(ride) + ' MT');
 
     if (ride.dist_mi != null || ride.elev_gain_ft != null) {
       if (ride.dist_mi      != null) addBadge(formatDistance(ride.dist_mi));
       if (ride.elev_gain_ft != null) addBadge('↑ ' + formatElevation(ride.elev_gain_ft));
     }
 
+    if (ride.unverified) addBadge('Unverified · checked ' + checkedTime(ride.verified_at), 'unverified');
     if (ride.women_only) addBadge("Women only", "women");
     if (ride.ride_type) addBadge(TYPE_LABELS[ride.ride_type]);
-    if (ride.unpaved_pct > 0) addBadge(`${ride.unpaved_pct}% unpaved`);
+    if (ride.unpaved_pct === 0) addBadge('0% unpaved reported');
+    else if (ride.unpaved_pct > 0) addBadge(`${ride.unpaved_pct}% unpaved`);
     if (ride.pace_mph) addBadge('Pace ' + (metricUnits ? (ride.pace_mph * 1.609344).toFixed(0) + ' km/h' : ride.pace_mph + ' mph'));
     if (REGION_VIEWS[ride.region]) addBadge(REGION_VIEWS[ride.region].label, 'muted');
-    if (ride.has_route === false) addBadge('No route posted', 'muted');
+    const missing = missingFilters(ride, rideFilters);
+    if (missing?.length) addBadge(missingLabel(missing), 'missing-fields');
+    else if (!ride.pace_mph && !filtersByDetails(rideFilters)) addBadge('Pace unknown', 'muted');
+    addBadge(hasRoute(ride) ? 'Route posted' : 'No route posted', 'muted');
   }
 
   function updateSheetWeather(ride) {
     const weatherBtn = document.getElementById("sheet-weather-btn");
-    const hasWeather = ENABLE_DETAILED_WEATHER && detailedWeatherKeys.has(ride.title + '|' + ride.date);
+    const hasWeather = !rideLoadFailed && ENABLE_DETAILED_WEATHER && !!forecastFor(ride);
+    if (!hasWeather && weatherFrame) closeWeatherFrame();
     sheet.classList.toggle('has-weather', hasWeather);
-    if (hasWeather) {
-      weatherBtn.href = 'detailed_weather/?title=' + encodeURIComponent(ride.title) +
-                        '&date=' + encodeURIComponent(ride.date);
-      weatherBtn.style.display = 'block';
-
-      // Hand off this ride's already-fetched route (plus the paved/unpaved
-      // segments already computed for our own map rendering)
-      // to the detailed weather page via **sessionStorage**.
-      // That page requires this handoff to render the routes and the elevation
-      // (see detailed_weather/index.html) and avoids re-fetching
-      // club_rides.json and recomputing everything itself. Keyed by
-      // title+date so the receiving page can confirm it matches before
-      // trusting it.
-      try {
-        sessionStorage.setItem('detailedWeatherRoute', JSON.stringify({
-          title: ride.title,
-          date: ride.date,
-          route: ride.route,
-          segments: buildSegments(ride.route),  // pre-computed segments for surface rendering
-          elev_gain_ft: ride.elev_gain_ft,
-        }));
-      } catch {
-        // Ignore quota/availability errors. Detailed_weather redirects home when this is missing/stale.
-      }
-    } else {
-      weatherBtn.removeAttribute("href");
-      weatherBtn.style.display = 'none';
-    }
+    const issued = document.getElementById('forecast-time');
+    issued.hidden = false;
+    issued.textContent = hasWeather ? 'Route forecast checked ' + checkedTime(feedStatus?.forecast_checked_at) :
+      'No route forecast available';
+    weatherBtn.style.display = hasWeather ? 'block' : 'none';
   }
+
+  // Clear the old storage-based route handoff on upgrade.
+  try { sessionStorage.removeItem('detailedWeatherRoute'); } catch {}
 
   // Shows detailed weather in an overlay frame so the map page is never unloaded. A normal navigation relies on
   // the browser's back/forward cache, which it may evict (e.g. under memory pressure), causing a full reload.
@@ -2165,23 +2696,31 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     if (!weatherFrame) return;
     weatherFrame.remove();
     weatherFrame = null;
-    map.resize();
+    map?.resize();
   }
 
-  document.getElementById('sheet-weather-btn').addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-    e.preventDefault();
-    if (weatherFrame) return;
+  document.getElementById('sheet-weather-btn').addEventListener('click', () => {
+    const ride = selectedRide;
+    const forecast = forecastFor(ride);
+    if (weatherFrame || !forecast || rideLoadFailed || !ENABLE_DETAILED_WEATHER) return;
     history.pushState({ weatherOpen: true }, '');
     weatherFrame = document.createElement('iframe');
     weatherFrame.id = 'weather-frame';
     weatherFrame.title = 'Detailed weather';
+    // Use exactly the forecast we checked. Keep the route out of persistent
+    // storage and avoid a second, possibly newer, forecast request.
+    weatherFrame.rideWeather = {
+      id: ride.id, forecast: {...forecast, ride_id: ride.id},
+      sample_interval_minutes: detailedWeather.sample_interval_minutes || 20,
+      route: ride.route, segments: buildSegments(ride.route), elev_gain_ft: ride.elev_gain_ft,
+    };
+    weatherFrame.src = 'detailed_weather/';
     document.body.appendChild(weatherFrame);
-    weatherFrame.contentWindow.location.replace(e.currentTarget.href); // replace() avoids adding a joint history entry
   });
 
   window.addEventListener('message', (e) => {
-    if (e.origin !== location.origin || e.data?.type !== 'close-detailed-weather') return;
+    if (!weatherFrame || e.source !== weatherFrame.contentWindow ||
+        e.origin !== location.origin || e.data?.type !== 'close-detailed-weather') return;
     if (history.state?.weatherOpen) history.back(); // popstate below closes the frame
     else closeWeatherFrame();
   });
@@ -2190,7 +2729,13 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
 
   // Dismiss the card and clear both selection and hover preview.
   function closeSheet() {
-    if (sheet.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
+    closeWeatherFrame();
+    if (sheet.contains(document.activeElement)) {
+      (listOnly || innerWidth < 850 ? filtersOpen : map?.getCanvas())?.focus({ preventScroll: true });
+    }
+    const reopenList = (listOnly || returnToList) && selectedRide;
+    returnToList = false;
+    const restore = !!(selectedRide && beforeReveal);
     sheet.inert = true;
     sheet.classList.remove("open");
     document.body.classList.remove('sheet-open');
@@ -2201,6 +2746,12 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     if (activePopup) { activePopup.remove(); activePopup = null; }
     if (restoreAllRoutes) restoreAllRoutes();
     currentHL = null;
+    if (restore) {
+      restorePreferences();
+      loadRoutes(selectedDate());
+      renderAreaBar();
+    }
+    if (reopenList || listPanel.classList.contains('open')) { renderList(); listPanel.classList.add('open'); }
   }
 
   // -------------------------------
@@ -2467,7 +3018,20 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
   // Draws routes and race markers for the selected calendar date.
   // Click/tap selects a ride; desktop hover provides a preview when none is selected.
   function loadRoutes(date) {
+    try { drawRoutes(date); }
+    catch (error) {
+      if (listOnly) throw error;
+      mapFailed();
+    }
+  }
+  function drawRoutes(date) {
     closeSheet();
+    if (listOnly) {
+      updateHealth();
+      renderList();
+      listPanel.classList.add('open');
+      return;
+    }
     closeList();
 	restoreAllRoutes = null; // Stop trying to restore routes from the previous day.
     rideHitLayerIds.clear();
@@ -2483,8 +3047,9 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     map._routeListeners = [];
     map._routeMarkers?.forEach(m => m.remove());
     map._routeMarkers = [];
+    // MapLibre rejects removal of a source while any layer still uses it.
+    map._routeLayerIds?.forEach(id => { if (map.getLayer(id)) map.removeLayer(id); });
     map._routeLayerIds?.forEach(id => {
-      if (map.getLayer(id))   map.removeLayer(id);
       if (map.getSource(id))  map.removeSource(id);
     });
     map._routeLayerIds  = [];
@@ -2544,6 +3109,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     const startKey = r => `${r.starting_location[0].toFixed(5)},${r.starting_location[1].toFixed(5)}`;
     const startGroups = {};
     routes.forEach(ride => {
+      delete ride._offset_start;
       const key = startKey(ride);
       if (!startGroups[key]) startGroups[key] = [];
       startGroups[key].push(ride);
@@ -2798,7 +3364,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     }
 
     routes.forEach(ride => {
-      if (!ride.route?.length) { addPinOnlyRide(ride); return; }
+      if (!hasRoute(ride)) { addPinOnlyRide(ride); return; }
 
       const color = ride.women_only
         ? womenColors[womenIdx++ % womenColors.length]
@@ -2861,7 +3427,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
           layout: { 'line-cap': 'round', 'line-join': 'round' },
           paint: { 'line-color': lineColor, 'line-width': weight, 'line-opacity': opacity }
         });
-        map._routeLayerIds.push(pavedId);
+        map._routeLayerIds.push(sourceId, pavedId);
 
         // Layer 2: unpaved white base line. Drawn first so colored dashes sit on top.
         // Prevents dashes from merging into a solid line on overlapping routes.
@@ -2990,14 +3556,14 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
 
     // Routes
     routes.forEach(ride => {
-      if (!ride.route?.length && ride.starting_location) {
+      if (!hasRoute(ride) && ride.starting_location) {
         const [lat, lng] = ride.starting_location;
         if (lng < minLng) minLng = lng;
         if (lng > maxLng) maxLng = lng;
         if (lat < minLat) minLat = lat;
         if (lat > maxLat) maxLat = lat;
       }
-      ride.route?.forEach(pt => {
+      if (hasRoute(ride)) ride.route.forEach(pt => {
         const lat = pt[0];
         const lng = pt[1];
 
@@ -3052,7 +3618,8 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
         ${distElev ? badge(distElev) : ''}
         ${ride.women_only ? badge('Women only', 'women') : ''}
         ${ride.ride_type ? badge(TYPE_LABELS[ride.ride_type]) : ''}
-        ${ride.has_route === false ? badge('No route posted') : ''}
+        ${!hasRoute(ride) ? badge('No route posted') : ''}
+        ${ride.unverified ? badge('Unverified · ' + esc(checkedTime(ride.verified_at))) : ''}
       </div>`;
   }
 
@@ -3069,7 +3636,7 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
     container.querySelectorAll(".race-entry, hr:not(.static)").forEach(el => el.remove());
 
     // Get today's date for filtering. Avoid showing past races
-    const today = new Date();
+    const today = parseLocalDate(denverToday());
     today.setHours(0,0,0,0);
 
     // Filter races to include only upcoming events
@@ -3219,24 +3786,16 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
          String(date.getDate()).padStart(2,'0');
   }
 
-  // Builds the 7-day calendar strip, then auto-selects the first day with rides or races.
-  function generateCalendar() {
+  // Build the Denver week, giving group rides priority over races.
+  function generateCalendar(hash = location.hash.slice(1)) {
     const calendarDiv = document.getElementById("calendar");
-    const today       = new Date();
+    const today       = parseLocalDate(denverToday());
 
     // Shared link? #ride=<id> opens that ride, #day=YYYY-MM-DD opens that day.
-    const link     = new URLSearchParams(location.hash.slice(1));
+    const link     = new URLSearchParams(hash);
     const linkRide = link.get('ride') ? allRides.find(r => r.id === link.get('ride')) : null;
     const linkDate = linkRide ? linkRide.date.split(' ')[0] : link.get('day');
-    if (linkRide && regionFilter !== 'all' && (linkRide.region || 'denver') !== regionFilter) {
-      regionFilter = 'all';               // make sure the shared ride is not filtered out
-      ridesByDate  = groupRides(allRides);
-    }
-    // A remembered area with nothing in it this week would look like an empty site: show everything instead.
-    if (regionFilter !== 'all' && !Object.keys(ridesByDate).length && allRides.length) {
-      regionFilter = 'all';
-      ridesByDate  = groupRides(allRides);
-    }
+    if (linkRide) reveal(linkRide);
     let linkCol = null;
     const WEEKDAYS    = ["SUN","MON","TUE","WED","THU","FRI","SAT"];
     let firstRideDate = null;
@@ -3268,16 +3827,9 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
       col.setAttribute('role', 'button');
       col.tabIndex = 0;
       col.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); col.click(); } };
-      col.onclick = () => {
-        document.querySelectorAll('.day-column').forEach(el => el.classList.remove('selected'));
-        col.classList.add('selected');
-        setLink('day=' + isoDate);
-        loadRoutes(isoDate);
-        renderAreaBar(); // For a given day, this re-calls loadRoutes() and buildSegments() that includes the paved/unpaved logic. But it's a very fast operation (small dataset).
-        updateWeather(isoDate);
-      };
+      col.onclick = () => selectDay(isoDate);
 
-      if (!firstRideDate && (rides.length || races.length)) {
+      if (!firstRideDate && rides.length) {
         firstRideDate = isoDate;
         firstRideCol  = col;
       }
@@ -3295,18 +3847,20 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
       updateWeather(firstRideDate);
     } else {
       // Nothing listed this week: select today so the weather, chips and list still make sense
-      const todayCol = calendarDiv.querySelector('.day-column');
+      const todayCol = calendarDiv.querySelector('.day-column') || calendarDiv.children[0];
       todayCol?.classList.add('selected');
-      if (todayCol) updateWeather(todayCol.dataset.date);
-      map.jumpTo({ center: [DEFAULT_CENTER[1], DEFAULT_CENTER[0]], zoom: DEFAULT_ZOOM });
+      if (todayCol) {
+        loadRoutes(todayCol.dataset.date);
+        updateWeather(todayCol.dataset.date);
+      }
+      if (!listOnly) map.jumpTo({ center: [DEFAULT_CENTER[1], DEFAULT_CENTER[0]], zoom: DEFAULT_ZOOM });
     }
     refreshDayColumns();
     renderAreaBar();
 
     if (link.get('ride')) {
       if (linkRide && linkCol) {
-        linkRide._select?.();
-        focusRide(linkRide);
+        showRide(linkRide);
       } else {
         showRefreshToast('That ride is no longer listed', 'error');
         setLink('');
@@ -3321,9 +3875,9 @@ Use the <strong>area picker</strong> at the bottom to show Denver, Boulder, Fort
 <script>
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('sw.js')
+    navigator.serviceWorker.register('sw.js', {updateViaCache:'none'})
       .then(() => console.log('Service Worker registered'))
-      .catch(err => console.error('Service Worker registration failed:', err));
+      .catch(() => console.warn('Map caching unavailable'));
   });
 }
 </script>

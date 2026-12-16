@@ -11,20 +11,49 @@ pull club rides onto a live map.
 
 ## Finding a ride
 
-Tap **Filters** to narrow rides by start time, distance, ride type, pace and climbing.
-Missing route details stay visible by default. Turn that option off for strict matches.
-The area selector, day counts and list use the same filters. Shared links temporarily
-reveal a matching ride without replacing saved preferences. Clear all filters resets the area too.
+The seven days follow **America/Denver**, including when traveling. Phones start with
+the day list. Choose **Map** for pins and routes. Tap a ride for directions, registration,
+a waiver when posted, calendar options or the original event. Exported calendar events
+have estimated end times. A schedule change preserves the UID when the event can be
+identified uniquely. An imported calendar file does not subscribe you to future changes.
 
-Tap the update time next to Filters to check source outages. After a successful refresh, a failed
-club can retain its previously verified future rides for less than 24 hours. Those rides carry
-an **Unverified** label and a Mountain time timestamp. Check with the organizer before leaving.
-A successful empty response removes old rides immediately. Disabled clubs contribute nothing.
-The first deployment needs one clean retrieval per provider to establish dated history.
+- **Filters** remembers area, club or meetup search, time, distance, ride type,
+  surface, route availability, pace and climbing on this device. Surface uses the
+  measured unpaved share. “Some unpaved” includes any nonzero share. Ride type is
+  a separate classification. Missing measurements appear by default and are flagged
+  when they affect a match. Turn off **Include unknown details** for strict results.
+- **Saved** keeps a local shortlist across areas and filters. Opening a shared or saved
+  ride temporarily reveals it. Closing restores your filters. The shortlist compares
+  each current listing with the start time, coordinates and route ID, distance and gain
+  saved on this device. A missing ride stays listed as unavailable without an actionable
+  old schedule. Saved records age out on reload seven days after their original start.
+  No account, notification service or cross-device sync is involved.
+- **Ride updates** opens from the ride count at the top. It lists the last successful
+  check for each source, outages and retained counts. If the map cannot load or tiles
+  repeatedly fail, the list still works. Reload to retry the map.
 
-The status file exposes a per-club state, last success, check time and retained count. Unverified
-rides never get fresh route forecasts. When WebGL or the map style fails to load, the list and
-calendar are still available. Map recovery requires a reload.
+## When a club goes offline
+
+Healthy clubs update independently. A successful empty result clears that club.
+On timeout, malformed data or an unavailable source, a previously checked upcoming
+ride can remain **Unverified** for strictly less than 24 elapsed hours after the
+original check. Expiration applies across daylight saving changes. The builder and
+the phone both enforce it. Check directly with the organizer. Unverified listings
+retain meetup pins but lose their route geometry and detailed forecasts. The GPX
+page requires a future, explicitly verified ride checked within 24 hours. Legacy
+snapshots without verification timestamps cannot seed fallback or GPX downloads.
+
+An explicit cancellation, including a known calendar exception, suppresses a
+matching cached event even if another record fails. On recovery the new source
+listing replaces its previous set. Ambiguous series and alternate routes are
+matched conservatively. Two providers that disagree on both identity and time
+may still need organizer review.
+
+The app reads the ride file and status together, checks the published SHA-256
+digest when provided, and labels a backup or an unavailable refresh. An older
+mirror cannot replace a newer checked schedule in an open session. A failed
+check does not renew timestamps. Only public, unparameterized vector tiles are
+eligible for the service worker cache. The site still needs a connection to load.
 
 ## What it does
 
@@ -68,7 +97,7 @@ so those clubs need Strava API credentials (below). Until then they show as gray
 - **Pace** is shown only when the organizer states exactly one pace
 - Start points must be in Colorado; a start pin more than 2 miles from its own route is moved to the route start
 - Implausible elevation gain is dropped rather than shown
-- The same ride posted on two platforms is listed once (the listing with a route wins)
+- The same ride posted on two platforms is listed once (a fresh listing wins, then one with a route)
 - Phone numbers and email addresses are removed from descriptions
 - An address is only placed on the map when the geocoder finds that specific place, never just the town
 
@@ -127,22 +156,30 @@ in the `races.json` format below.
 ```bash
 python3 backend/build_data.py          # refresh data/ (Python 3.9+, no packages needed)
 python3 -m unittest discover -s backend/tests
-node --test backend/tests/frontend.test.cjs  # Node 22+, no package install
+node --test backend/tests/*.test.cjs  # Node 22+, no package install
 python3 -m http.server 8000            # then open http://localhost:8000
 ```
+
+The pull request workflow also runs `node backend/tests/mobile.cjs` against
+synthetic rides at 320 and 390 CSS pixels in Chrome with `playwright-core@1.56.1`.
+No production endpoints are used in those tests. Live provider access, native
+calendar imports and real map tile performance should be verified separately.
 
 ## Data files
 
 Same formats as boulderrides.cc, with added fields.
 
-- `club_rides.json`: `id`, `source`, `club_id`, `club_name`, `region` (`denver`, `boulder`, `foco`, `mountains`),
+- `club_rides.json`: `id`, `starts_at` (offset-aware), `feed_key`, `verified_at`, `unverified`, `source`, `club_id`, `club_name`, `region` (`denver`, `boulder`, `foco`, `mountains`),
   `title`, `date` (`YYYY-MM-DD HH:MM`, Mountain time), `url`, `starting_location`, `start_name`, `start_address`,
   `description`, `signup_url`, `signup_label`, `women_only`, `route_id`, `has_route`, `dist_mi`, `elev_gain_ft`, `unpaved_pct`, `ride_type`,
   `pace_mph`, `route` (`[lat, lng, altitude_m, surface]`, surface `1` paved, `0` unpaved, `null` unknown; empty when no route was posted)
 - `races.json`: `name`, `url`, `reg_link`, `location`, `latitude`, `longitude`, `region`, `type`, `date`
 - `weather.json`: per date, two time slots with `temperature_F`, `description`, `symbol`
 - `detailed_weather.json`: per ride, forecast samples every 20 minutes along the route
-- `clubs.json`, `status.json`, `geocache.json`: source list, last-run report, cached address lookups
+- `status.json` includes `rides_sha256`, `generated_at`, `forecast_checked_at`, `weather_checked_at` and
+  `sources` with opaque key, provider, club, state, last success, check time and counts.
+  Failure reasons are restricted to timeout, malformed or unavailable.
+- `clubs.json` and `geocache.json` hold the source list and cached address lookups.
 
 ## Known limits
 

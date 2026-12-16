@@ -18,4 +18,8 @@ jobs:
         with:
           node-version: "22"
       - run: python3 -m unittest discover -s backend/tests
-      - run: node --test backend/tests/frontend.test.cjs
+      - run: node --test backend/tests/*.test.cjs
+      - name: Verify mobile layout with isolated ride fixtures
+        run: |
+          npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+          node backend/tests/mobile.cjs

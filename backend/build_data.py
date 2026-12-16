@@ -168,11 +168,27 @@ def date_window(days):
 
 
 def parse_iso(s):
-    return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    value = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    if value.tzinfo is None:
+        raise ValueError("missing UTC offset")
+    return value
 
 
 def fmt_ride_date(d):
     return d.astimezone(TZ).strftime("%Y-%m-%d %H:%M")
+
+
+def ride_start(ride):
+    """Keep the original UTC offset through the repeated hour in Denver."""
+    wall = dt.datetime.strptime(ride["date"], "%Y-%m-%d %H:%M")
+    if ride.get("starts_at"):
+        instant = parse_iso(ride["starts_at"])
+    else:
+        instant = wall.replace(tzinfo=TZ)
+    local = dt.datetime.fromtimestamp(instant.timestamp(), TZ)
+    if fmt_ride_date(local) != ride["date"]:
+        raise ValueError("invalid Denver start")
+    return local
 
 
 # --------------------------------------------------------------------------------------
@@ -260,8 +276,8 @@ def osm_surfaces(latlngs, snap_m=14.0):
         try:
             data = http_get(base, data=urllib.parse.urlencode({"data": query}).encode(), timeout=45, retries=1)
             break
-        except Exception as e:  # noqa: BLE001 - any failure -> try the next mirror
-            log(f"    overpass {base.split('/')[2]} failed: {e}")
+        except Exception:  # noqa: BLE001 - any failure -> try the next mirror
+            log("    Overpass mirror unavailable")
     if data is None:
         # Both mirrors failed. After two such failures in a row, stop asking for the rest of
         # this run so it cannot stall; untagged routes are retried on the next run.
@@ -437,8 +453,9 @@ def ride_id(url, route_id, date):
 
 def make_ride(source, club, title, start_dt, url, start, route_id, dist_m, gain_m, route, speed,
               desc="", place=None, address=None):
+    local = start_dt.astimezone(TZ)
     return {
-        "id": ride_id(url, route_id, fmt_ride_date(start_dt)),
+        "id": ride_id(url, route_id, local.isoformat() if local.fold else fmt_ride_date(local)),
         "source": source,
         "club_id": club.get("id") if isinstance(club.get("id"), int) else None,
         "club_name": club["name"],
@@ -450,6 +467,7 @@ def make_ride(source, club, title, start_dt, url, start, route_id, dist_m, gain_
         "start_address": (address or "").strip() or None,
         "title": title.strip(),
         "date": fmt_ride_date(start_dt),
+        "starts_at": local.isoformat(),
         "url": url,
         "starting_location": [round(start[0], 5), round(start[1], 5)],
         "women_only": bool(club.get("women_only", False)),
@@ -472,8 +490,8 @@ def rwgps_route(route_id, cache):
         return cache[route_id]
     try:
         r = http_get(f"{RWGPS}/routes/{route_id}.json")
-    except HttpError as e:
-        log(f"    route {route_id}: {e} (private or removed) - skipped")
+    except (HttpError, OSError, ValueError):
+        log("    Ride with GPS route unavailable")
         cache[route_id] = None
         return None
     r = r.get("route", r)
@@ -504,37 +522,31 @@ def fetch_rwgps_club(club, cfg, first, last, route_cache):
     listing = http_get(f"{RWGPS}/events.json?{param}={club['id']}")
     items = []
     for g in records(listing, "groups"):
+        if not isinstance(g.get("name"), str):
+            raise ValueError("invalid event group")
         if g.get("name") in ("Current", "Upcoming"):
-            items += records(g, "items")
+            items += records(g, "items", on_cancel=lambda it: withdraw(
+                club, f"{RWGPS}/events/{int(str(it['slug']).split('-')[0])}"))
     for it in items:
-        if cancelled(it) or not it.get("starts_at"):
-            continue
         start_dt = parse_iso(it["starts_at"]).astimezone(TZ)
         if not (first <= start_dt.date() <= last):
             continue
         ev_id = int(str(it["slug"]).split("-")[0])
         ev = http_get(f"{RWGPS}/events/{ev_id}.json")["event"]
         if cancelled(ev):
+            withdraw(club, f"{RWGPS}/events/{ev_id}")
             continue
-        routes = ev.get("routes") or []
-        if not routes:
-            # Keep a published meetup point even when the organizer hasn't attached a route.
-            start = [ev.get("computed_lat"), ev.get("computed_lng")]
-            if None not in start and in_range(club, start, cfg):
-                rides.append(make_ride(
-                    "Ride with GPS", club, it["name"], start_dt, f"{RWGPS}/events/{ev_id}", start,
-                    None, None, None, [], pace_from_text(ev.get("desc")) or club.get("avg_speed_mph"),
-                    desc=ev.get("desc"), address=ev.get("location"),
-                ))
-            continue
+        if not any(key in ev for key in ("routes", "computed_lat", "computed_lng")):
+            raise ValueError("invalid event details")
+        routes = records(ev["routes"]) if ev.get("routes") is not None else []
+        meetup = [ev.get("computed_lat"), ev.get("computed_lng")]
         speed = pace_from_text(ev.get("desc")) or club.get("avg_speed_mph")
+        before = len(rides)
         for rt in routes:
             r = rwgps_route(rt["id"], route_cache)
             if not r:
                 continue
-            start = r["points"][0][:2]
-            if ev.get("computed_lat") is not None and ev.get("computed_lng") is not None:
-                start = [ev["computed_lat"], ev["computed_lng"]]
+            start = meetup if None not in meetup else r["points"][0][:2]
             if not in_range(club, start, cfg):
                 log(f"    {it['name']}: starts outside the coverage area - skipped")
                 continue
@@ -543,6 +555,12 @@ def fetch_rwgps_club(club, cfg, first, last, route_cache):
                 "Ride with GPS", club, title, start_dt, f"{RWGPS}/events/{ev_id}", start,
                 rt["id"], r["distance"], r["gain"], r["points"], speed,
                 desc=ev.get("desc"), address=ev.get("location"),
+            ))
+        # A private, unreadable or missing route must not hide a public meeting point.
+        if len(rides) == before and None not in meetup and in_range(club, meetup, cfg):
+            rides.append(make_ride(
+                "Ride with GPS", club, it["name"], start_dt, f"{RWGPS}/events/{ev_id}", meetup,
+                None, None, None, [], speed, desc=ev.get("desc"), address=ev.get("location"),
             ))
     return rides
 
@@ -578,8 +596,8 @@ def strava_route(route_id, auth, cache, previous=None):
         return cache[route_id]
     try:
         meta = http_get(f"{STRAVA_API}/routes/{route_id}", headers=auth)
-    except HttpError as e:
-        log(f"    strava route {route_id}: {e} - listed without a route")
+    except (HttpError, OSError, ValueError):
+        log("    Strava route unavailable")
         cache[route_id] = None
         return None
     pts = []
@@ -590,8 +608,9 @@ def strava_route(route_id, auth, cache, previous=None):
                 ele = next((c.text for c in el if c.tag.endswith("ele")), None)
                 pts.append([round(float(el.get("lat")), 5), round(float(el.get("lon")), 5),
                             int(round(float(ele))) if ele else None, None])
-    except Exception as e:  # noqa: BLE001
-        log(f"    strava route {route_id}: GPX export failed ({e}); using polyline without elevation")
+    except Exception:  # noqa: BLE001
+        pts = []  # discard partially parsed tracks
+        log("    Strava GPX unavailable, using polyline without elevation")
     if len(pts) < 2:
         line = (meta.get("map") or {}).get("polyline") or (meta.get("map") or {}).get("summary_polyline")
         pts = [[round(a, 5), round(b, 5), None, None] for a, b in decode_polyline(line)] if line else []
@@ -607,15 +626,23 @@ def strava_route(route_id, auth, cache, previous=None):
 def fetch_strava_club(club, cfg, first, last, auth, route_cache, previous=None):
     rides = []
     events = http_get(f"{STRAVA_API}/clubs/{club['id']}/group_events?upcoming=true&per_page=200", headers=auth)
-    for ev in records(events):
-        if cancelled(ev):
+
+    def event_url(ev):
+        return f"https://www.strava.com/clubs/{club['id']}/group_events/{ev.get('id_str') or ev['id']}"
+
+    events = records(events, on_cancel=lambda ev: withdraw(club, event_url(ev)))
+    for ev in events:
+        if ev.get("private"):
+            withdraw(club, event_url(ev))
+    for ev in events:
+        if ev.get("private"):
             continue
         if ev.get("activity_type") and ev["activity_type"] not in CYCLING_TYPES:
             continue
-        if ev.get("private"):
-            continue
         route_id = (ev.get("route") or {}).get("id_str") or ev.get("route_id")
-        for occ in ev.get("upcoming_occurrences") or []:
+        if not isinstance(ev.get("upcoming_occurrences"), list):
+            raise ValueError("invalid group event")
+        for occ in ev["upcoming_occurrences"]:
             start_dt = parse_iso(occ).astimezone(TZ)
             if not (first <= start_dt.date() <= last):
                 continue
@@ -623,7 +650,7 @@ def fetch_strava_club(club, cfg, first, last, auth, route_cache, previous=None):
             start = ev.get("start_latlng") or (r["points"][0][:2] if r else None)
             if not start or not in_range(club, start, cfg):
                 continue
-            url = f"https://www.strava.com/clubs/{club['id']}/group_events/{ev.get('id_str') or ev['id']}"
+            url = event_url(ev)
             speed = pace_from_text(ev.get("description")) or club.get("avg_speed_mph")
             if r:
                 ride = make_ride("Strava", club, ev.get("title") or "Group ride", start_dt, url, start,
@@ -735,11 +762,16 @@ def parse_ical(text):
             name = key.split(";")[0].upper()
             value = (value.replace("\\n", "\n").replace("\\N", "\n").replace("\\,", ",")
                      .replace("\\;", ";").replace("\\\\", "\\"))
+            if name == "EXDATE" and name in ev:
+                value = ev[name] + "," + value
             ev[name] = value
-            if name == "DTSTART":
+            if name in ("DTSTART", "RECURRENCE-ID"):
                 tz = re.search(r"TZID=([^;:]+)", key)
-                ev["_TZID"] = tz.group(1) if tz else None
-                ev["_DATE_ONLY"] = "VALUE=DATE" in key.upper() and "T" not in value
+                if name == "RECURRENCE-ID":
+                    ev["_ORIGINAL_TZ"] = tz.group(1) if tz else None
+                else:
+                    ev["_TZID"] = tz.group(1) if tz else None
+                    ev["_DATE_ONLY"] = "VALUE=DATE" in key.upper() and "T" not in value
         events.append(ev)
     return events
 
@@ -789,12 +821,14 @@ def fetch_meetup_group(club, cfg, first, last, route_cache):
     text = http_get(f"https://www.meetup.com/{club['id']}/events/ical/",
                     headers={"Accept": "text/calendar"}, raw=True).decode("utf-8", "replace")
     seen = set()
-    for ev in calendar_events(text):
+    for ev in calendar_events(text, club):
         start_dt = ical_start(ev)
         url = ev.get("URL")
-        if not start_dt or not url or not (first <= start_dt.date() <= last):
+        if not start_dt or not (first <= start_dt.date() <= last):
             continue
-        if (ev.get("STATUS") or "").upper() == "CANCELLED" or url in seen:
+        if not url:
+            raise ValueError("invalid Meetup event")
+        if url in seen:
             continue
         seen.add(url)
         title = (ev.get("SUMMARY") or "").strip()
@@ -833,9 +867,8 @@ def geocode(query):
         # only accept a specific place or address, never a whole town or county
         if res and res[0].get("addresstype") not in ("city", "town", "village", "county", "state", "municipality"):
             hit = [float(res[0]["lat"]), float(res[0]["lon"])]
-    except Exception as e:  # noqa: BLE001
-        log(f"    geocoder failed for {query!r}: {e}")
-        return None
+    except Exception as exc:
+        raise RuntimeError("geocoder unavailable") from exc
     _geocode_cache[key] = hit
     return hit
 
@@ -847,9 +880,8 @@ def fetch_tribe_calendar(club, cfg, first, last, route_cache):
         q = urllib.parse.urlencode({"per_page": 50, "page": page, "start_date": first.isoformat(),
                                     "end_date": (last + dt.timedelta(days=1)).isoformat()})
         data = http_get(f"{club['id'].rstrip('/')}/wp-json/tribe/events/v1/events?{q}")
-        for ev in records(data, "events"):
-            if cancelled(ev):
-                continue
+        events = records(data, "events", on_cancel=lambda ev: withdraw(club, ev.get("url")))
+        for ev in events:
             names = [c.get("name", "").lower() for c in ev.get("categories") or []]
             if cats and not any(c in names for c in cats):
                 continue
@@ -857,11 +889,8 @@ def fetch_tribe_calendar(club, cfg, first, last, route_cache):
                 continue
             title = html.unescape(ev.get("title") or "").strip()
             desc = ev.get("description") or ""
-            try:
-                start_dt = dt.datetime.strptime(ev["start_date"], "%Y-%m-%d %H:%M:%S").replace(
-                    tzinfo=ZoneInfo(ev.get("timezone") or "America/Denver")).astimezone(TZ)
-            except (KeyError, ValueError):
-                continue
+            start_dt = dt.datetime.strptime(ev["start_date"], "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=ZoneInfo(ev.get("timezone") or "America/Denver")).astimezone(TZ)
             if not (first <= start_dt.date() <= last) or not looks_like_ride(title, clean_text(desc)):
                 continue
             if not title_ok(club, title):
@@ -885,7 +914,7 @@ def fetch_tribe_calendar(club, cfg, first, last, route_cache):
             organizer = (ev.get("organizer") or [{}])[0].get("organizer")
             host = dict(club, name=html.unescape(organizer) if organizer else club["name"])
             rides.append(calendar_ride(club.get("label", "Event calendar"), host, title, start_dt,
-                                       ev.get("url"), start, desc, place, address, route_cache))
+                                       ev.get("url") or club.get("url"), start, desc, place, address, route_cache))
         if page >= (data.get("total_pages") or 1):
             break
         page += 1
@@ -896,10 +925,10 @@ def fetch_tribe_calendar(club, cfg, first, last, route_cache):
 def fetch_ical_feed(club, cfg, first, last, route_cache):
     rides = []
     text = http_get(club["id"], headers={"Accept": "text/calendar"}, raw=True).decode("utf-8", "replace")
-    for ev in calendar_events(text):
+    for ev in calendar_events(text, club):
         title = (ev.get("SUMMARY") or "").strip()
         desc = ev.get("DESCRIPTION") or ""
-        if not title or (ev.get("STATUS") or "").upper() == "CANCELLED":
+        if not title:
             continue
         if not looks_like_ride(title, desc) or not title_ok(club, title):
             continue
@@ -921,12 +950,16 @@ def fetch_ical_feed(club, cfg, first, last, route_cache):
         if not in_range(club, start, cfg):
             continue
         for start_dt in starts:
-            url = ev.get("URL") or club.get("url") or ""
+            url = ev.get("URL")
+            if not url or url == club["id"]:
+                url = club.get("url") or ""
             ride = calendar_ride(club.get("label", "Club calendar"), club, title, start_dt, url,
                                  start, desc, None, loc, route_cache)
             # The public club URL may be shared by many calendar entries. Never publish a feed URL or raw UID.
-            occurrence = start_dt.date().isoformat() if ev.get("RRULE") else ""
-            ride["event_key"] = ride_id(feed_key(club), ev.get("UID") or url + title, occurrence)
+            occurrence = ev.get("_ORIGINAL_DATE") or (start_dt.date().isoformat() if ev.get("RRULE") else "")
+            ride["event_key"] = calendar_key(club, ev, occurrence)
+            if occurrence:
+                ride["series_key"] = calendar_key(club, ev, "")
             ride["id"] = ride["event_key"]
             rides.append(ride)
     return rides
@@ -935,20 +968,29 @@ def fetch_ical_feed(club, cfg, first, last, route_cache):
 # --------------------------------------------------------------------------------------
 # Boulder feed (public data branch of github.com/RBergua/boulderrides, MIT)
 # --------------------------------------------------------------------------------------
-def fetch_boulder_feed(cfg, first, last):
+def fetch_boulder_feed(cfg, first, last, withdrawn=None):
     base = cfg.get("boulder_feed")
     if not base:
         return [], {}
     rides = http_get(base + "club_rides.json", timeout=90)
     keep = []
-    for r in records(rides):
-        if cancelled(r):
+    club = {"_withdrawn": withdrawn} if withdrawn is not None else {}
+    for r in records(rides, on_cancel=lambda ev: withdraw(club, ev.get("url"))):
+        if r.get("private"):
+            withdraw(club, r.get("url"))
             continue
+        if r.get("unverified"):
+            raise RuntimeError("upstream listing not verified")
         try:
             d = dt.date.fromisoformat(r["date"].split(" ")[0])
         except (KeyError, ValueError):
             raise ValueError("invalid Boulder ride date")
-        if first <= d <= last and (r.get("route") or r.get("starting_location")):
+        if first <= d <= last:
+            # Only copy the public ride schema from the external aggregator.
+            r = {k: r[k] for k in ("id", "source", "club_id", "club_name", "title", "date", "starts_at",
+                 "url", "starting_location", "women_only", "route_id", "dist_mi", "elev_gain_ft", "route",
+                 "description", "pace_mph", "start_name", "start_address", "signup_url", "signup_label") if k in r}
+            r["description"] = clean_text(r.get("description"))
             r["region"] = "boulder"
             r["_feed"] = True
             keep.append(r)
@@ -957,7 +999,7 @@ def fetch_boulder_feed(cfg, first, last):
         for r in http_get(base + "detailed_weather.json").get("rides", []):
             if r.get("status") == "available":
                 detailed[(r["ride_title"], r["date"])] = r
-    except Exception as e:  # noqa: BLE001
+    except Exception:  # noqa: BLE001
         log("  Boulder detailed weather unavailable")
     return keep, detailed
 
@@ -965,55 +1007,115 @@ def fetch_boulder_feed(cfg, first, last):
 # --------------------------------------------------------------------------------------
 # Rides
 # --------------------------------------------------------------------------------------
-def records(payload, key=None):
+def records(payload, key=None, on_cancel=None):
     """A syntactically valid error response is not a successful empty event listing."""
     if key is not None:
         payload = payload.get(key) if isinstance(payload, dict) else None
-    if not isinstance(payload, list) or not all(isinstance(item, dict) for item in payload):
+    if not isinstance(payload, list):
+        raise ValueError("invalid event listing")
+    if on_cancel:
+        # Read all explicit withdrawals even if a sibling row is malformed.
+        active = []
+        for item in payload:
+            if isinstance(item, dict) and cancelled(item):
+                on_cancel(item)
+            else:
+                active.append(item)
+        payload = active
+    if not all(isinstance(item, dict) for item in payload):
         raise ValueError("invalid event listing")
     return payload
 
 
-def calendar_events(text):
+def event_url_key(url):
+    return url.rstrip("/") if isinstance(url, str) else ""
+
+
+def withdraw(club, identifier):
+    """Remember explicit removals even if the next request for this club fails."""
+    if event_url_key(identifier) and "_withdrawn" in club:
+        club["_withdrawn"].add(event_url_key(identifier))
+
+
+def calendar_key(club, ev, occurrence):
+    fallback = (ev.get("URL") or club.get("url") or "") + ev.get("SUMMARY", "").strip()
+    return ride_id(feed_key(club), ev.get("UID") or fallback, occurrence)
+
+
+def calendar_events(text, club=None):
     if ("BEGIN:VCALENDAR" not in text or "END:VCALENDAR" not in text
             or text.count("BEGIN:VEVENT") != text.count("END:VEVENT")):
         raise ValueError("invalid calendar")
     events = parse_ical(text)
-    if any(not ev.get("DTSTART") and ev.get("STATUS") != "CANCELLED" for ev in events):
-        raise ValueError("calendar entry missing start")
-    return events
+    overrides = {}
+    active = []
+    for ev in events:
+        # A RECURRENCE-ID replaces the original weekly occurrence, whether
+        # canceled or rescheduled. Keep the original date as its identity.
+        if ev.get("RECURRENCE-ID") and ev.get("UID"):
+            original = ical_start({"DTSTART": ev["RECURRENCE-ID"], "_TZID": ev.get("_ORIGINAL_TZ")})
+            if not original:
+                raise ValueError("invalid recurrence override")
+            ev["_ORIGINAL_DATE"] = original.date().isoformat()
+            overrides.setdefault(ev["UID"], []).append(original.strftime("%Y%m%d"))
+        if cancelled(ev):
+            if club:
+                if club["source"] == "ical":
+                    withdraw(club, calendar_key(club, ev, ev.get("_ORIGINAL_DATE", "")))
+                else:
+                    withdraw(club, ev.get("URL"))
+            continue
+        active.append(ev)
+    for ev in active:
+        if not ical_start(ev) and not re.fullmatch(r"\d{8}", ev.get("DTSTART", "")):
+            raise ValueError("calendar entry missing or invalid start")
+        if ev.get("RRULE") and ev.get("UID") in overrides:
+            ev["EXDATE"] = ",".join([ev.get("EXDATE", "")] + overrides[ev["UID"]])
+    return active
 
 
 def validate_ride(ride):
     """Validate before admitting one bad provider record to the shared geometry and sort stages."""
-    dt.datetime.strptime(ride["date"], "%Y-%m-%d %H:%M")
+    start_dt = ride_start(ride)
+    ride["starts_at"] = start_dt.isoformat()
     if not all(isinstance(ride.get(k), str) and ride[k] for k in ("title", "source", "club_name")):
         raise ValueError("invalid event metadata")
+    for key in ("description", "id", "event_key", "series_key", "start_name", "start_address"):
+        if ride.get(key) is not None and not isinstance(ride[key], str):
+            raise ValueError("invalid event metadata")
     route = ride.get("route") or []
     if not isinstance(route, list):
         raise ValueError("invalid route")
     start = ride.get("starting_location") or (route[0] if route else [])
     if len(start) < 2 or not all(math.isfinite(v) for v in start[:2]):
         raise ValueError("invalid meeting point")
+    ride["starting_location"] = start[:2]
     for point in route:
         if not isinstance(point, list) or len(point) < 2 or not all(math.isfinite(v) for v in point[:2]):
             raise ValueError("invalid route point")
         if len(point) < 4:
             point.extend([None] * (4 - len(point)))
+        if point[2] is not None and not math.isfinite(point[2]):
+            raise ValueError("invalid route elevation")
+        if point[3] not in (0, 1, None):
+            point[3] = None
     for k in ("dist_mi", "elev_gain_ft", "pace_mph"):
         if ride.get(k) is not None and not math.isfinite(ride[k]):
             raise ValueError("invalid ride statistic")
     for k in ("url", "signup_url"):
-        if ride.get(k) and not re.match(r"^https?://", ride[k], re.I):
-            ride[k] = None
+        if ride.get(k):
+            url = urllib.parse.urlsplit(ride[k])
+            if url.scheme not in ("http", "https") or not url.hostname or url.username or url.password:
+                ride[k] = None
     if not isinstance(ride.get("route_id"), (str, int, type(None))):
         raise ValueError("invalid route identifier")
+    return start_dt
 
 
 def cancelled(event):
     return (event.get("cancelled") is True or event.get("canceled") is True
-            or str(event.get("status", "")).lower() in {"cancelled", "canceled"}
-            or re.search(r"\bcancell?ed\b", event.get("title") or event.get("name") or "", re.I))
+            or str(event.get("status") or event.get("STATUS")).strip().lower() in {"cancelled", "canceled"}
+            or re.search(r"\bcancell?ed\b", str(event.get("title") or event.get("name") or event.get("SUMMARY")), re.I))
 
 
 def feed_key(club):
@@ -1026,13 +1128,10 @@ def retain_upcoming(previous, now, last):
     """Never extend the age of a cached listing. UTC timestamps handle both Denver clock changes."""
     for ride in previous:
         try:
-            validate_ride(ride)
-            verified = parse_iso(ride["verified_at"])
-            start = dt.datetime.strptime(ride["date"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ)
-            if (verified.tzinfo and 0 <= now.timestamp() - verified.timestamp() < 86400
-                    and start.timestamp() > now.timestamp() and start.date() <= last and not cancelled(ride)):
+            start = validate_ride(ride)
+            if start.date() <= last and not cancelled(ride) and publishable(ride, now.timestamp()):
                 yield dict(ride, unverified=True)
-        except (ValueError, KeyError, TypeError, AttributeError):
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError, IndexError):
             continue  # no dated provenance, no fallback
 
 
@@ -1041,7 +1140,7 @@ def reconcile_ids(fresh, previous):
     def index(rides):
         by_event = {}
         for r in rides:
-            key = r.get("event_key") or r.get("url")
+            key = r.get("event_key") or event_url_key(r.get("url"))
             if key:
                 by_event.setdefault(key, []).append(r)
         return by_event
@@ -1055,22 +1154,58 @@ def reconcile_ids(fresh, previous):
                 group[0]["id"] = old[0]["id"]
         else:
             for ride in group:
-                candidates = [r for r in old if r.get("route_id") == ride.get("route_id")
-                              and r["date"][:10] == ride["date"][:10]]
-                if len(candidates) == 1 and sum(r.get("route_id") == ride.get("route_id")
-                                                and r["date"][:10] == ride["date"][:10] for r in group) == 1:
+                def same_option(r):
+                    # Ride with GPS assigns each event a URL and each alternative
+                    # a route ID. Moving the whole event needn't invalidate every link.
+                    return (str(r.get("route_id")) == str(ride.get("route_id"))
+                            and (ride["source"] == "Ride with GPS" or r["date"][:10] == ride["date"][:10]))
+
+                candidates = [r for r in old if same_option(r)]
+                if len(candidates) == 1 and sum(same_option(r) for r in group) == 1:
                     ride["id"] = candidates[0]["id"]
+
+    # A second provider can take over when a listing goes dark. Only transfer
+    # its original ID if the match is unique in both snapshots.
+    claimed = {r["id"] for r in fresh}
+    prior_ids = {r["id"] for r in previous}
+    for ride in fresh:
+        if ride["id"] in prior_ids:
+            continue
+        candidates = [r for r in previous if r["id"] not in claimed and same_listing(r, ride)]
+        if len(candidates) == 1 and sum(same_listing(candidates[0], r) for r in fresh) == 1:
+            ride["id"] = candidates[0]["id"]
+            claimed.add(ride["id"])
+
+
+def publishable(ride, cutoff):
+    return (ride_start(ride).timestamp() > cutoff
+            and 0 <= cutoff - parse_iso(ride["verified_at"]).timestamp() < 86400)
+
+
+def update_counts(reports, rides):
+    for report in reports:
+        report["count"] = sum(r["feed_key"] == report["key"] for r in rides)
+        if report["state"] == "failed":
+            report["retained"] = report["count"]
 
 
 def build_rides(cfg, previous=None, *, prior_rides=(), prior_status=None):
     first, last = date_window(cfg["days_ahead"])
     now = now_local().replace(microsecond=0)
-    stamp = now.isoformat()
     log(f"Rides window: {first} .. {last}")
     rides, failures, reports = [], [], []
     rw_cache, st_cache, boulder_detailed = {}, {}, {}
     prior_checks = {s["key"]: s for s in (prior_status or {}).get("sources", [])
-                    if isinstance(s, dict) and s.get("key")}
+                    if isinstance(s, dict) and isinstance(s.get("key"), str)}
+    history = []
+    for r in prior_rides:
+        try:
+            if isinstance(r, dict) and r.get("id"):
+                validate_ride(r)
+                history.append(r)
+        except (ValueError, KeyError, TypeError, AttributeError, OverflowError, OSError, IndexError):
+            continue
+    withdrawn = set()
 
     try:
         token = strava_token()
@@ -1082,14 +1217,14 @@ def build_rides(cfg, previous=None, *, prior_rides=(), prior_status=None):
     if cfg.get("boulder_feed"):
         clubs.append({"name": "Boulder feed", "source": "feed", "id": cfg["boulder_feed"]})
     for club in clubs:
-        if club.get("enabled") is False:
-            continue
         provider = club["source"]
+        club = dict(club, _withdrawn=withdrawn)
         key = feed_key(club)
-        earlier = [r for r in prior_rides if isinstance(r, dict) and r.get("feed_key") == key]
+        earlier = [r for r in history if r.get("feed_key") == key]
+        stamp = now_local().replace(microsecond=0).isoformat()
         report = {"key": key, "provider": provider, "club": club["name"], "checked_at": stamp,
                   "last_success": prior_checks.get(key, {}).get("last_success"), "retained": 0}
-        if provider == "strava" and not auth and not os.environ.get("STRAVA_REFRESH_TOKEN"):
+        if club.get("enabled") is False or (provider == "strava" and not auth and not os.environ.get("STRAVA_REFRESH_TOKEN")):
             reports.append(dict(report, state="disabled", count=0))
             continue
         try:
@@ -1097,7 +1232,7 @@ def build_rides(cfg, previous=None, *, prior_rides=(), prior_status=None):
                 got = fetch_rwgps_club(club, cfg, first, last, rw_cache)
             elif provider == "strava":
                 if not auth:
-                    raise ValueError("Strava authorization unavailable")
+                    raise RuntimeError("Strava authorization unavailable")
                 got = fetch_strava_club(club, cfg, first, last, auth, st_cache, previous)
             elif provider == "meetup":
                 got = fetch_meetup_group(club, cfg, first, last, rw_cache)
@@ -1106,27 +1241,34 @@ def build_rides(cfg, previous=None, *, prior_rides=(), prior_status=None):
             elif provider == "ical":
                 got = fetch_ical_feed(club, cfg, first, last, rw_cache)
             elif provider == "feed":
-                got, boulder_detailed = fetch_boulder_feed(cfg, first, last)
+                got, boulder_detailed = fetch_boulder_feed(cfg, first, last, withdrawn)
             else:
                 raise ValueError("unknown provider")
-            got = [r for r in records(got) if not cancelled(r)]
-            for r in got:
-                validate_ride(r)
+            candidates = records(got, on_cancel=lambda r: withdraw(club, r.get("event_key") or r.get("url")))
+            got = []
+            for r in candidates:
+                start = validate_ride(r)
+                if start.timestamp() <= now.timestamp() or start.date() > last:
+                    continue
                 r.update(feed_key=key, verified_at=stamp, unverified=False)
-            reconcile_ids(got, earlier)
-            report.update(state="ok" if got else "empty", last_success=stamp)
+                got.append(r)
+            report.update(state="ok" if got else "empty", last_success=stamp, found=len(got))
         except Exception as exc:
             # Never include a response body, URL or provider error string in the public status.
-            reason = "timeout" if isinstance(exc, TimeoutError) else "unavailable"
+            if isinstance(getattr(exc, "reason", exc), TimeoutError):
+                reason = "timeout"
+            elif isinstance(exc, (ValueError, KeyError, TypeError, IndexError, AttributeError)):
+                reason = "malformed"
+            else:
+                reason = "unavailable"
             failures.append(f"{club['name']} ({provider}): {reason}")
             got = list(retain_upcoming(earlier, now, last))
             if provider == "feed":
                 for r in got:
                     r["_feed"] = True
-            report.update(state="failed", retained=len(got))
+            report.update(state="failed", reason=reason)
             if report["last_success"] is None and got:
                 report["last_success"] = got[0]["verified_at"]
-        report["count"] = len(got)
         reports.append(report)
         log(f"  {club['name']} [{provider}]: {report['state']}, {len(got)} ride(s)")
         rides.extend(got)
@@ -1134,33 +1276,55 @@ def build_rides(cfg, previous=None, *, prior_rides=(), prior_status=None):
     for cache in (rw_cache, st_cache):
         for route in cache.values():
             if route and route["needs_osm"]:
-                tags = osm_surfaces([p[:2] for p in route["points"]])
+                try:
+                    tags = osm_surfaces([p[:2] for p in route["points"]])
+                except Exception:
+                    tags = None
+                    log("    OpenStreetMap surfaces unavailable")
                 if tags:
                     for p, tag in zip(route["points"], tags):
                         p[3] = tag
                 route["needs_osm"] = False
 
-    # Prefer a fresh direct listing over a duplicate from an aggregator or a stale source.
-    rides.sort(key=lambda r: (r["unverified"], bool(r.get("_feed"))))
-    seen, unique = set(), []
+    # Check time again after the slow network lookups.
+    upcoming = []
+    cutoff = now_local().timestamp()
     for r in rides:
-        identity = (r.get("url"), r.get("route_id"), r.get("date"))
-        if r.get("_feed") and r.get("url") and identity in seen:
+        event = r.get("event_key") or event_url_key(r.get("url"))
+        if event in withdrawn or r.get("series_key") in withdrawn:
             continue
-        seen.add(identity)
-        r["route"] = thin_route(r.get("route") or [])
-        unique.append(r)
-    rides, warnings = finish_rides(unique, cfg)
-    for report in reports:
-        if report["state"] == "failed":
-            kept = sum(r["feed_key"] == report["key"] for r in rides)
-            report.update(count=kept, retained=kept)
-    rides.sort(key=lambda r: (r["date"], r["club_name"], r["title"]))
+        if not publishable(r, cutoff):
+            continue
+        # A previously attached route is not a confirmed route during a club
+        # outage. Keep the event and meetup, but never export stale geometry.
+        r["route"] = [] if r.get("unverified") else thin_route(r.get("route") or [])
+        upcoming.append(r)
+    rides, warnings = finish_rides(upcoming, cfg)
+    reconcile_ids(rides, history)
+    update_counts(reports, rides)
+    rides.sort(key=lambda r: (ride_start(r).timestamp(), r["club_name"], r["title"]))
     return rides, boulder_detailed, failures, warnings, reports
 
 
 def _norm_title(t):
     return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
+
+
+def same_listing(a, b):
+    """Use actual proximity, not a rounded grid cell. Keep separate route options."""
+    if a["date"] != b["date"] or ride_start(a).timestamp() != ride_start(b).timestamp():
+        return False
+    if a.get("route_id") and b.get("route_id") and str(a["route_id"]) != str(b["route_id"]):
+        return False
+    if a.get("event_key") and b.get("event_key") and a.get("feed_key") == b.get("feed_key"):
+        return a["event_key"] == b["event_key"]
+    if not (a.get("event_key") or b.get("event_key")) and a.get("url") and (
+            event_url_key(a["url"]) == event_url_key(b.get("url"))):
+        return True
+    if a.get("source") == b.get("source") and a.get("url") != b.get("url"):
+        return False
+    return (_norm_title(a["title"]) == _norm_title(b["title"])
+            and haversine_m(*a["starting_location"][:2], *b["starting_location"][:2]) < 300)
 
 
 def finish_rides(rides, cfg):
@@ -1188,7 +1352,8 @@ def finish_rides(rides, cfg):
             continue
         r["region"] = region
         r["starting_location"] = [round(lat, 5), round(lng, 5)]
-        r.setdefault("id", ride_id(r.get("url"), r.get("route_id"), r["date"]))
+        if not r.get("id"):
+            r["id"] = ride_id(r.get("url") or r["club_name"] + r["title"], r.get("route_id"), r["date"])
         for key in ("description", "start_name", "start_address", "signup_url", "signup_label"):
             r.setdefault(key, None)
         r["route"] = [p for p in (r.get("route") or [])
@@ -1219,26 +1384,20 @@ def finish_rides(rides, cfg):
         r["pace_mph"] = r.get("_speed_mph", r.get("pace_mph"))
         out.append(r)
 
-    # duplicates: same start time, same title, start points within ~300 m -> keep the richest
-    best = {}
-    for r in out:
-        key = (r["date"], _norm_title(r["title"]), round(r["starting_location"][0], 2), round(r["starting_location"][1], 2),
-               r.get("route_id") if r["has_route"] else None)
-        loose = key[:4]
-        prev = best.get(loose)
-        if prev is None:
-            best[loose] = r
-        elif bool(prev.get("unverified")) != bool(r.get("unverified")):
-            if not r.get("unverified"):
-                best[loose] = r
-        elif prev["has_route"] and r["has_route"] and prev.get("route_id") != r.get("route_id"):
-            best[key] = r  # same event, different route options: keep both
-        elif r["has_route"] and not prev["has_route"]:
-            best[loose] = r
-            warnings.append(f"duplicate removed (kept the listing with a route): {prev['club_name']} / {prev['title']}")
+    best = []
+    direct = {event_url_key(r["url"]) for r in out if r.get("url") and not (
+        r.get("unverified") or r.get("_feed") or r.get("event_key") or r["source"] == "Strava")}
+    for r in sorted(out, key=lambda r: (bool(r.get("unverified")), not r["has_route"], bool(r.get("_feed")))):
+        # An outdated route or time must not compete with the new listing.
+        superseded = (r.get("unverified") and not r.get("event_key") and r.get("url")
+                      and any(not p.get("unverified") and event_url_key(p.get("url")) == event_url_key(r["url"])
+                              and (r["source"] != "Strava" or p["date"][:10] == r["date"][:10]) for p in best))
+        if (superseded or (r.get("_feed") and event_url_key(r.get("url")) in direct)
+                or any(same_listing(p, r) for p in best)):
+            warnings.append(f"duplicate removed: {r['id']}")
         else:
-            warnings.append(f"duplicate removed: {r['club_name']} / {r['title']} ({r['source']})")
-    return list(best.values()), warnings
+            best.append(r)
+    return best, warnings
 
 
 def previous_strava_routes(path):
@@ -1247,13 +1406,14 @@ def previous_strava_routes(path):
     try:
         with open(path, encoding="utf-8") as f:
             for r in json.load(f):
-                if r.get("source") == "Strava" and r.get("route_id") and r.get("route") and not r.get("_feed"):
+                if (r.get("source") == "Strava" and r.get("route_id") and r.get("route")
+                        and not r.get("_feed") and not r.get("unverified")):
                     out[str(r["route_id"])] = {
                         "name": "", "points": r["route"], "needs_osm": any(p[3] is None for p in r["route"]),
                         "distance": r["dist_mi"] / MI_PER_M if r.get("dist_mi") else None,
                         "gain": r["elev_gain_ft"] / FT_PER_M if r.get("elev_gain_ft") is not None else None,
                     }
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
         pass
     return out
 
@@ -1540,7 +1700,7 @@ def build_detailed_weather(rides, boulder_detailed, interval_min=20):
             out.append(base)
             continue
         try:
-            start = dt.datetime.strptime(r["date"], "%Y-%m-%d %H:%M").replace(tzinfo=TZ)
+            start = ride_start(r)
             cum = cumulative_m(r["route"])
             total_mi = cum[-1] * MI_PER_M
             samples, k = [], 0
@@ -1577,8 +1737,8 @@ def build_detailed_weather(rides, boulder_detailed, interval_min=20):
             if rise and sset:
                 base.update({"sunrise": rise.replace(microsecond=0).isoformat(),
                              "sunset": sset.replace(microsecond=0).isoformat()})
-        except Exception as e:  # noqa: BLE001
-            log(f"  detailed weather skipped for {r['title']}: {e}")
+        except Exception:  # noqa: BLE001
+            log("  Detailed weather unavailable for a ride")
         out.append(base)
     log(f"Detailed weather: {sum(1 for r in out if r['status'] == 'available')} of {len(out)} ride(s)")
     return {"sample_interval_minutes": interval_min, "ride_count": len(out), "rides": out}
@@ -1637,28 +1797,22 @@ def main():
             cfg, previous_strava_routes(os.path.join(args.out, "club_rides.json")),
             prior_rides=prior("club_rides", []), prior_status=last_status)
         problems += failures
-        warnings = list(warnings)
+        detailed = None
         if "detailed" in want:
             try:
-                write_json(os.path.join(args.out, "detailed_weather.json"),
-                           build_detailed_weather(rides, boulder_detailed))
-            except Exception as e:  # noqa: BLE001
+                detailed = build_detailed_weather(rides, boulder_detailed)
+            except Exception:  # noqa: BLE001
                 problems.append("Detailed weather unavailable")
             else:
                 last_status["forecast_checked_at"] = now_local().replace(microsecond=0).isoformat()
-        public = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rides]
-        write_json(os.path.join(args.out, "club_rides.json"), public)
-        write_json(os.path.join(args.out, "clubs.json"), club_directory(cfg, public))
-        by_region = {}
-        for r in public:
-            by_region[r.get("region", "?")] = by_region.get(r.get("region", "?"), 0) + 1
-        log(f"Rides written: {len(public)} {by_region}")
 
     for name, fn in (("races", build_races), ("weather", build_weather)):
         if name in want:
             path = os.path.join(args.out, f"{name}.json")
             try:
                 data = fn(cfg)
+                if name == "weather" and not data:
+                    raise ValueError("empty weather forecast")
                 if name == "weather" and os.path.exists(path):
                     # The hourly forecast starts "now": keep today's earlier slots from the last run
                     today = now_local().date().isoformat()
@@ -1669,7 +1823,9 @@ def main():
                     if merged:
                         data = {today: merged, **{k: v for k, v in data.items() if k != today}}
                 write_json(path, data)
-            except Exception as e:  # noqa: BLE001 - keep the previous file on failure
+                if name == "weather":
+                    last_status["weather_checked_at"] = now_local().replace(microsecond=0).isoformat()
+            except Exception:  # noqa: BLE001 - keep the previous file on failure
                 problems.append(f"{name} unavailable")
 
     status = {
@@ -1677,17 +1833,43 @@ def main():
         "strava_enabled": bool(os.environ.get("STRAVA_REFRESH_TOKEN")),
         "problems": problems,
         "forecast_checked_at": last_status.get("forecast_checked_at"),
+        "weather_checked_at": last_status.get("weather_checked_at"),
         "sources": reports if "rides" in want else last_status.get("sources", []),
     }
     if "rides" in want:
+        # Weather and race lookups can take minutes. Recheck both the event
+        # clock and the verification deadline immediately before publication.
+        cutoff = now_local().timestamp()
+        keep = [i for i, ride in enumerate(rides) if publishable(ride, cutoff)]
+        rides = [rides[i] for i in keep]
+        update_counts(reports, rides)
+        if detailed is not None:
+            detailed.update(ride_count=len(keep), rides=[detailed["rides"][i] for i in keep])
+            write_json(os.path.join(args.out, "detailed_weather.json"), detailed)
+        public = [{k: v for k, v in r.items() if not k.startswith("_")} for r in rides]
+        ride_path = os.path.join(args.out, "club_rides.json")
+        write_json(ride_path, public)
+        with open(ride_path, "rb") as f:
+            rides_sha256 = hashlib.sha256(f.read()).hexdigest()
+        write_json(os.path.join(args.out, "clubs.json"), club_directory(cfg, rides))
+        by_region = {}
+        for r in public:
+            by_region[r["region"]] = by_region.get(r["region"], 0) + 1
+        log(f"Rides written: {len(public)} {by_region}")
         status.update({
+            "rides_sha256": rides_sha256,
             "rides_total": len(public),
             "rides_unverified": sum(1 for r in public if r["unverified"]),
             "rides_by_region": by_region,
             "rides_by_source": {k: sum(1 for r in public if r["source"] == k) for k in sorted({r["source"] for r in public})},
             "rides_without_route": sum(1 for r in public if not r["has_route"]),
-            "checks": warnings,
+            "checks": [clean_text(w) for w in warnings],
         })
+    else:
+        # A weather-only refresh must not change the identity or health of the ride snapshot.
+        status.update({k: v for k, v in last_status.items() if k.startswith("rides_") or k == "checks"})
+        if "rides_sha256" in status and last_status.get("generated_at"):
+            status["generated_at"] = last_status["generated_at"]
     write_json(os.path.join(args.out, "status.json"), status)
     if _geocode_cache:
         write_json(geocache_path, {k: v for k, v in sorted(_geocode_cache.items()) if v})

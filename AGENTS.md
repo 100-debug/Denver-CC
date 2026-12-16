@@ -40,3 +40,5 @@ git diff --check
 ```
 
 The read-only PR workflow runs the Chrome fixtures in `backend/tests/mobile.cjs`. For changes to the release process, exercise restore and staging with temporary directories. Do not invoke the live publisher as a test. Verify checks for the actual head commit and record any skipped environments.
+
+For native changes, follow the [Apple build guide](Apple/README.md). Check the shared feed contract against both clients. Have the rider experience agent own SwiftUI and the data agent own the decoder. Have quality run `sh Apple/Tests/run.sh` and verify the hosted simulator launch for the latest change. Review personal data retention, URL handling and the privacy manifest. The release agent verifies Mac and simulator artifacts and distinguishes unsigned builds from distribution builds.

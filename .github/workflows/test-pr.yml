@@ -25,3 +25,21 @@ jobs:
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.56.1 maplibre-gl@5.24.0
           node backend/tests/mobile.cjs
+  apple:
+    name: Native ride planner
+    runs-on: macos-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test feed, filters and exports in two time zones
+        run: sh Apple/Tests/run.sh
+      - name: Build the Mac application
+        run: bash Apple/build.sh macos
+      - name: Build the iPhone and iPad application
+        run: bash Apple/build.sh simulator
+      - name: Launch the archived planner in an isolated iPhone simulator
+        env:
+          DCC_RUNNER: ${{ runner.environment }}
+        run: bash Apple/Tests/smoke.sh

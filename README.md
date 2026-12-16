@@ -9,6 +9,13 @@ As of November 2026 no equivalent existed for Denver: the closest things are han
 (Bike Community, Holy Cow's "Denver Stampedes", Meetup, Bicycle Colorado's calendar), none of which
 pull club rides onto a live map.
 
+## Native app
+
+[Denver CC for iPhone, iPad and Mac](Apple/README.md) includes a seven-day ride planner,
+MapKit starts and route details, local bookmarks, calendar and GPX export, and an archived
+sample week. Open the [Xcode project](Apple/DenverCC.xcodeproj) to run it.
+The web planner remains available independently.
+
 ## Development team
 
 [The team guide](AGENTS.md) routes work to six project agents for product decisions,

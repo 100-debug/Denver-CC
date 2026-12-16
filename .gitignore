@@ -6,3 +6,8 @@ _site/
 
 # Generated address lookups are private to each build.
 /data/geocache.json
+
+# Native Apple build products
+/Apple/build/
+xcuserdata/
+*.xcuserstate

@@ -1,0 +1,256 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DCC200000000000000000000 /* DenverCCApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000000 /* DenverCCApp.swift */; };
+		DCC200000000000000000001 /* Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000001 /* Feed.swift */; };
+		DCC200000000000000000002 /* Planner.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000002 /* Planner.swift */; };
+		DCC200000000000000000003 /* RideDetail.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000003 /* RideDetail.swift */; };
+		DCC200000000000000000004 /* RideFilters.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000004 /* RideFilters.swift */; };
+		DCC200000000000000000005 /* RideActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000005 /* RideActions.swift */; };
+		DCC200000000000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000006 /* Assets.xcassets */; };
+		DCC200000000000000000007 /* desk-rides.json in Resources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000007 /* desk-rides.json */; };
+		DCC200000000000000000008 /* desk-status.json in Resources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000008 /* desk-status.json */; };
+		DCC200000000000000000009 /* LICENSE in Resources */ = {isa = PBXBuildFile; fileRef = DCC100000000000000000009 /* LICENSE */; };
+		DCC20000000000000000000A /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = DCC10000000000000000000A /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		DCC100000000000000000000 /* DenverCCApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DenverCCApp.swift; sourceTree = "<group>"; };
+		DCC100000000000000000001 /* Feed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Feed.swift; sourceTree = "<group>"; };
+		DCC100000000000000000002 /* Planner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Planner.swift; sourceTree = "<group>"; };
+		DCC100000000000000000003 /* RideDetail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideDetail.swift; sourceTree = "<group>"; };
+		DCC100000000000000000004 /* RideFilters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideFilters.swift; sourceTree = "<group>"; };
+		DCC100000000000000000005 /* RideActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RideActions.swift; sourceTree = "<group>"; };
+		DCC100000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DCC100000000000000000007 /* desk-rides.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = desk-rides.json; sourceTree = "<group>"; };
+		DCC100000000000000000008 /* desk-status.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = desk-status.json; sourceTree = "<group>"; };
+		DCC100000000000000000009 /* LICENSE */ = {isa = PBXFileReference; lastKnownFileType = text; path = ../LICENSE; sourceTree = "<group>"; };
+		DCC10000000000000000000A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		DCC300000000000000000001 /* Denver CC.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Denver CC.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		DCC300000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DCC400000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DCC500000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				DCC500000000000000000002 /* DenverCC */,
+				DCC500000000000000000003 /* Resources */,
+				DCC300000000000000000002 /* Info.plist */,
+				DCC10000000000000000000A /* PrivacyInfo.xcprivacy */,
+				DCC100000000000000000009 /* LICENSE */,
+				DCC500000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DCC500000000000000000002 /* DenverCC */ = {
+			isa = PBXGroup;
+			children = (
+				DCC100000000000000000000 /* DenverCCApp.swift */,
+				DCC100000000000000000001 /* Feed.swift */,
+				DCC100000000000000000002 /* Planner.swift */,
+				DCC100000000000000000003 /* RideDetail.swift */,
+				DCC100000000000000000004 /* RideFilters.swift */,
+				DCC100000000000000000005 /* RideActions.swift */,
+				DCC100000000000000000006 /* Assets.xcassets */,
+			);
+			path = DenverCC;
+			sourceTree = "<group>";
+		};
+		DCC500000000000000000003 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				DCC100000000000000000007 /* desk-rides.json */,
+				DCC100000000000000000008 /* desk-status.json */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		DCC500000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DCC300000000000000000001 /* Denver CC.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DCC600000000000000000001 /* DenverCC */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DCC800000000000000000002 /* Build configuration list for PBXNativeTarget "DenverCC" */;
+			buildPhases = (
+				DCC400000000000000000002 /* Sources */,
+				DCC400000000000000000001 /* Frameworks */,
+				DCC400000000000000000003 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = DenverCC;
+			productName = "Denver CC";
+			productReference = DCC300000000000000000001 /* Denver CC.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DCC600000000000000000002 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastSwiftUpdateCheck = 1500;
+				LastUpgradeCheck = 1500;
+			};
+			buildConfigurationList = DCC800000000000000000001 /* Build configuration list for PBXProject "DenverCC" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base);
+			mainGroup = DCC500000000000000000001;
+			productRefGroup = DCC500000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DCC600000000000000000001 /* DenverCC */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DCC400000000000000000003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DCC200000000000000000006 /* Assets.xcassets in Resources */,
+				DCC200000000000000000007 /* desk-rides.json in Resources */,
+				DCC200000000000000000008 /* desk-status.json in Resources */,
+				DCC200000000000000000009 /* LICENSE in Resources */,
+				DCC20000000000000000000A /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DCC400000000000000000002 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DCC200000000000000000000 /* DenverCCApp.swift in Sources */,
+				DCC200000000000000000001 /* Feed.swift in Sources */,
+				DCC200000000000000000002 /* Planner.swift in Sources */,
+				DCC200000000000000000003 /* RideDetail.swift in Sources */,
+				DCC200000000000000000004 /* RideFilters.swift in Sources */,
+				DCC200000000000000000005 /* RideActions.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		DCC700000000000000000001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		DCC700000000000000000002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CLANG_ENABLE_MODULES = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		DCC700000000000000000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.maxpastor.denvercc;
+				PRODUCT_MODULE_NAME = DenverCC;
+				PRODUCT_NAME = "Denver CC";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DCC700000000000000000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.maxpastor.denvercc;
+				PRODUCT_MODULE_NAME = DenverCC;
+				PRODUCT_NAME = "Denver CC";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DCC800000000000000000001 /* Build configuration list for PBXProject "DenverCC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCC700000000000000000001 /* Debug */,
+				DCC700000000000000000002 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DCC800000000000000000002 /* Build configuration list for PBXNativeTarget "DenverCC" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DCC700000000000000000003 /* Debug */,
+				DCC700000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DCC600000000000000000002 /* Project object */;
+}

@@ -1,0 +1,482 @@
+[
+  {
+    "title": "Phil's Circuit Ride, Social 'B' Ride - Greenway, C-470",
+    "source": "Meetup",
+    "club_name": "Denver Cycling Club (DCC)",
+    "date": "2026-12-16 08:00",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-01",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "wednesday morning winter roll",
+    "source": "Strava",
+    "club_name": "The Super Cyclist",
+    "date": "2026-12-16 08:00",
+    "region": "boulder",
+    "dist_mi": 32.4,
+    "elev_gain_ft": 1558,
+    "unpaved_pct": 43,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-02",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Wednesday Flag",
+    "source": "Strava",
+    "club_name": "Wednesday Flag",
+    "date": "2026-12-16 12:00",
+    "region": "boulder",
+    "dist_mi": 12.6,
+    "elev_gain_ft": 1684,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-03",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "RMCC Wednesday Night Climbing After Dark!",
+    "source": "Meetup",
+    "club_name": "Rocky Mountain Cycling Club RMCC",
+    "date": "2026-12-16 17:30",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-04",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "🚴‍♀️ Downtown Empanada & Coffee Ride!",
+    "source": "Meetup",
+    "club_name": "Women's Fun Biking/E-Biking, Walking & More",
+    "date": "2026-12-17 11:00",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": 15.0,
+    "women_only": false,
+    "id": "sample-05",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Kokopelli Night Ride",
+    "source": "Meetup",
+    "club_name": "Grand Junction CyclePaths",
+    "date": "2026-12-17 16:30",
+    "region": "mountains",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-06",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Loop, Easy 40 miles",
+    "source": "Meetup",
+    "club_name": "55+ Colorado Mountain Biking",
+    "date": "2026-12-18 10:00",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-07",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Friday Superflag",
+    "source": "Strava",
+    "club_name": "Enroute-Boulder",
+    "date": "2026-12-18 12:00",
+    "region": "boulder",
+    "dist_mi": 14.0,
+    "elev_gain_ft": 2369,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-08",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Go4Graham l Friday",
+    "source": "Strava",
+    "club_name": "Go4Graham | Boulder",
+    "date": "2026-12-18 12:00",
+    "region": "boulder",
+    "dist_mi": 19.3,
+    "elev_gain_ft": 2738,
+    "unpaved_pct": 13,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-09",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Friday Flag! | Chapman",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-18 12:00",
+    "region": "boulder",
+    "dist_mi": 17.3,
+    "elev_gain_ft": 1654,
+    "unpaved_pct": 23,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-10",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Bike MOB Flannel Frenzy",
+    "source": "Meetup",
+    "club_name": "FoCo Bike Mob",
+    "date": "2026-12-18 19:30",
+    "region": "foco",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-11",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Dirty Carter-Women Only",
+    "source": "Strava",
+    "club_name": "Women's Winter Training Ride",
+    "date": "2026-12-19 09:00",
+    "region": "boulder",
+    "dist_mi": 53.1,
+    "elev_gain_ft": 2345,
+    "unpaved_pct": 7,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": true,
+    "id": "sample-12",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Southeast Winter Ride",
+    "source": "Meetup",
+    "club_name": "Rocky Mountain Cycling Club RMCC",
+    "date": "2026-12-19 09:45",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-13",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Saturday Road Ride | Decaf: Valmont, Niwot, 63rd, Valmont",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-19 10:00",
+    "region": "boulder",
+    "dist_mi": 19.9,
+    "elev_gain_ft": 620,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-14",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Saturday Road Ride | Espresso: Fruit Loops-> Rabbit Mtn-> Hygiene",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-19 10:00",
+    "region": "boulder",
+    "dist_mi": 66.2,
+    "elev_gain_ft": 2520,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-15",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Saturday Road Ride | Half-Caf: Olde Stage> Super James> Lee Hill",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-19 10:00",
+    "region": "boulder",
+    "dist_mi": 35.9,
+    "elev_gain_ft": 4419,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-16",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Roadeo: Hygiene-Jamestown",
+    "source": "Strava",
+    "club_name": "Rapha Boulder",
+    "date": "2026-12-19 10:00",
+    "region": "boulder",
+    "dist_mi": 50.0,
+    "elev_gain_ft": 2973,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-17",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Lollipop 🍭",
+    "source": "Strava",
+    "club_name": "Fast & Flat",
+    "date": "2026-12-20 10:00",
+    "region": "boulder",
+    "dist_mi": 62.2,
+    "elev_gain_ft": 1943,
+    "unpaved_pct": 0,
+    "ride_type": "road",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-18",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Sunday Gravel Ride | Decaf: Res Niwot",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-20 10:00",
+    "region": "boulder",
+    "dist_mi": 28.7,
+    "elev_gain_ft": 1040,
+    "unpaved_pct": 57,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-19",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Sunday Gravel Ride | Espresso: Zigzag To Hygiene to Open Sky to Res",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-20 10:00",
+    "region": "boulder",
+    "dist_mi": 41.0,
+    "elev_gain_ft": 1604,
+    "unpaved_pct": 52,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-20",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Sunday Gravel Ride | Half-Caf: Zigzag To Hygiene to Open Sky to Res",
+    "source": "Ride with GPS",
+    "club_name": "Mike's Bikes Boulder",
+    "date": "2026-12-20 10:00",
+    "region": "boulder",
+    "dist_mi": 41.0,
+    "elev_gain_ft": 1604,
+    "unpaved_pct": 52,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-21",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "KOKOPELLI before the BRONCOS",
+    "source": "Meetup",
+    "club_name": "Grand Junction CyclePaths",
+    "date": "2026-12-20 12:00",
+    "region": "mountains",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-22",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Short December ride",
+    "source": "Meetup",
+    "club_name": "Pedals and Pints",
+    "date": "2026-12-20 12:00",
+    "region": "denver",
+    "dist_mi": null,
+    "elev_gain_ft": null,
+    "unpaved_pct": null,
+    "ride_type": null,
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-23",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  },
+  {
+    "title": "Go4Graham I Monday",
+    "source": "Strava",
+    "club_name": "Go4Graham | Boulder",
+    "date": "2026-12-21 12:00",
+    "region": "boulder",
+    "dist_mi": 31.1,
+    "elev_gain_ft": 1542,
+    "unpaved_pct": 43,
+    "ride_type": "gravel",
+    "pace_mph": null,
+    "women_only": false,
+    "id": "sample-24",
+    "route": [],
+    "starting_location": [
+      0,
+      0
+    ],
+    "has_route": false
+  }
+]
